@@ -2,6 +2,27 @@
 
 All notable changes to `laravel-podman` will be documented in this file.
 
+## 8.0.0 - 2026-11-30
+
+This release keeps only what must live in your app: `php artisan podman:idle` with its checks, and the Caddy helpers, renamed to `CaddySites` and `CaddyRoutes`. Your app's Quadlets now live in its own repository as plain files, and [Pods](https://github.com/foxws/pods) 2.0 installs them from Git and manages them, with its own proxy. Pods' suspend pauses the queue worker or Horizon while nobody visits the app, with `podman:idle` as its idle command.
+
+Removed:
+
+- the presets, and `podman:setup`, `podman:publish`, `podman:generate` and `podman:s3-setup`;
+- on-demand and its idle check: the app and its services run all the time;
+- the `proxy` preset and the scheduler timer;
+- every config key except `idle`;
+- the FrankenPHP and devcontainer image builds. Existing tags stay on the registry but get no updates.
+
+Stay on 7.x if you still render your Quadlets with this package. To move on, see [UPGRADING.md](https://github.com/foxws/laravel-podman/blob/main/UPGRADING.md#from-7-to-8).
+
+### What's Changed
+
+* Pin GitHub Actions to commit SHAs by @francoism90 in https://github.com/foxws/laravel-podman/pull/85
+* Keep only the idle check and the Caddy helpers by @francoism90 in https://github.com/foxws/laravel-podman/pull/86 (including #84, removing on-demand, the proxy preset and the scheduler timer)
+
+**Full Changelog**: https://github.com/foxws/laravel-podman/compare/7.0.0...8.0.0
+
 ## 7.0.0 - 2026-11-19
 
 This release requires PHP 8.5 or newer and Laravel 13. PHP 8.4 and Laravel 11 and 12 are no longer supported, and PHP 8.6 is now tested in CI. Stay on 6.x if you still run PHP 8.4 or an older Laravel version. The FrankenPHP images are unchanged and still built for PHP 8.5 and 8.4.
@@ -334,12 +355,14 @@ lpod install development/queue.quadlets --replace   # or horizon.quadlets
 
 
 
+
 ```
 **Published presets:** in `quadlets/queue.quadlets` or `quadlets/horizon.quadlets`, remove `PartOf=`/`After=` on the app, and add:
 
 ```ini
 Requires={{application}}-pgsql.container {{application}}-valkey.container
 After={{application}}-pgsql.container {{application}}-valkey.container
+
 
 
 
@@ -388,6 +411,7 @@ To apply it, regenerate `frankenphp-octane` and rebuild your image.
 
 ```dockerfile
 RUN ${PHP_CLI} key:generate
+
 
 
 
@@ -467,6 +491,7 @@ lpod install development/app.quadlets --replace
 
 
 
+
 ```
 **Published presets:** in `quadlets/app.quadlets`, replace the health lines with these. Your old lines include `HealthInterval=2s` and `HealthStartPeriod=120s`, which are no longer needed:
 
@@ -479,6 +504,7 @@ HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:8000/up
 HealthInterval=1m
 HealthTimeout=5s
 HealthRetries=3
+
 
 
 

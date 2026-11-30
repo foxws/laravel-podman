@@ -1,15 +1,25 @@
 ---
 name: podman-upgrade
-description: Upgrade foxws/laravel-podman between major and minor versions (v3 through 6.6), including published presets in containers/stubs, volumes and the on-demand idle check. Use when upgrading the package, or when published presets or installed units look older than the installed version.
+description: Upgrade foxws/laravel-podman between major and minor versions (v3 through 8.0), including published presets in containers/stubs, volumes, and moving off the presets in 8.0, which keeps only podman:idle and the Caddy helpers. Use when upgrading the package, or when published presets or installed units look older than the installed version.
 ---
 
 # Upgrading laravel-podman
 
-Check the installed version with `composer show foxws/laravel-podman`. Coming from v3, do "From v3 to v4" first, then "From v4 to v5", then "From v5 to v6", then "From 6.0 to 6.1", then "From 6.2 to 6.3", then "From 6.3 to 6.4", then "From 6.4 to 6.5", then "From 6.5 to 6.6".
+Check the installed version with `composer show foxws/laravel-podman`. Coming from v3, do "From v3 to v4" first, then "From v4 to v5", then "From v5 to v6", then "From 6.0 to 6.1", then "From 6.2 to 6.3", then "From 6.3 to 6.4", then "From 6.4 to 6.5", then "From 6.5 to 6.6", then "From 7 to 8" (7.0 itself needs no steps).
 
 **Ask first:** Never run a command that deletes or overwrites data without the user's explicit confirmation first, such as `podman volume rm`, `podman volume import` into a volume with data, `lpod remove` or `lpod uninstall`. An upgrade that moves data to new volumes leaves the old ones in place; the user removes them once they've checked their data. See "Destructive commands" in the `podman-lpod` skill for the full list.
 
 The human guide is [UPGRADING.md](https://github.com/foxws/laravel-podman/blob/main/UPGRADING.md). It isn't shipped in `vendor/`, and these notes cover the same steps.
+
+## From 7 to 8
+
+8.0 keeps only `php artisan podman:idle` (with its checks and the `idle` config) and the Caddy helpers (`CaddySites`, `CaddyRoutes`). The presets, `podman:setup`/`publish`/`generate`/`s3-setup`, on-demand, the proxy preset, the FrankenPHP and devcontainer image builds, and every other config key are removed. The app's Quadlets live in its own repository as plain files, installed by Pods 2.0 from Git.
+
+1. Help the user move the Quadlets 7.x rendered (`podman/production`, `podman/development`) into the repository, such as `containers/quadlets/production`, one file per unit (named by `# FileName=`). Remove `StopWhenUnneeded=` and the proxy's `Network=`; replace the on-demand `PublishPort=` with a port of their choice, or drop it; run the production scheduler with `schedule:work` and `Restart=always`, from the app's `Wants=`, instead of its timer; replace absolute home paths with `%h`. For production, suggest an image built in CI with `Image=` instead of a `.build`. Pods' own `containers/quadlets` (github.com/foxws/pods) shows both.
+2. Suggest a `pods.yml` next to them, with `suspend: {containers: [my-app-queue], after: 15min, idle_command: {container: my-app-queue, command: php -d variables_order=EGPCS /app/artisan podman:idle}}`.
+3. A published `config/podman.php` keeps only its `idle` block. `PodmanCaddySites` and `PodmanCaddyRoutes` are renamed to `CaddySites` and `CaddyRoutes` (same namespace, same methods): update the imports, usually in `config/octane.php`.
+4. Old on-demand units on a host (`my-app-ondemand.socket` and `.service`, the `laravel-idle@` templates): Pods 2.0 takes an app off on-demand itself. Don't remove units yourself; hand the user the commands and ask first.
+5. `podman:s3-setup` is gone: buckets are created with the storage's own tools or an app command run as a Pods install step.
 
 ## From 6.5 to 6.6
 

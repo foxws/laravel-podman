@@ -9,14 +9,14 @@ namespace Foxws\Podman\Support;
  * of the app's own domain, for a container's embedded Caddy instance (e.g.
  * FrankenPHP's, via "CADDY_SERVER_EXTRA_DIRECTIVES"):
  *
- *     PodmanCaddyRoutes::make()
+ *     CaddyRoutes::make()
  *         ->route(env('VITE_REVERB_PATH'), env('REVERB_HOST'), env('REVERB_PORT', 6001))
  *         ->route(env('MAILPIT_PATH'), env('MAIL_HOST'), 8025, stripPrefix: false)
  *         ->render();
  *
- * @see PodmanCaddySites::routes()
+ * @see CaddySites::routes()
  */
-class PodmanCaddyRoutes
+class CaddyRoutes
 {
     /**
      * @var array<int, array{path: string, upstream: string, stripPrefix: bool}>
@@ -39,12 +39,12 @@ class PodmanCaddyRoutes
      */
     public function route(?string $path, ?string $host, int|string|null $port, bool $stripPrefix = true): static
     {
-        return $this->upstream($path, PodmanCaddySites::hostPort($host, $port), $stripPrefix);
+        return $this->upstream($path, CaddySites::hostPort($host, $port), $stripPrefix);
     }
 
     /**
      * Send a path to an upstream given as "host:port", such as the result of
-     * PodmanCaddySites::hostPortFromUrl().
+     * CaddySites::hostPortFromUrl().
      */
     public function upstream(?string $path, ?string $upstream, bool $stripPrefix = true): static
     {

@@ -1,5 +1,40 @@
 # Upgrading
 
+## From 7 to 8
+
+8.0 keeps only what must live in your app: `php artisan podman:idle` with its checks, and the Caddy helpers (`CaddySites`, `CaddyRoutes`). Your app's Quadlets now live in its own repository as plain files, and [Pods](https://github.com/foxws/pods) 2.0 installs them from Git and manages them, with lpod 5 on each host.
+
+Removed:
+
+- **The presets** (`development`, `production`, `devcontainer`, `installer`, `s3`, `ondemand` and `proxy`), and `podman:setup`, `podman:publish`, `podman:generate` and `podman:s3-setup`.
+- **On-demand** and its idle check: the app and its services run all the time. Pods' suspend pauses the queue worker or Horizon while nobody visits the app, with `podman:idle` as its idle command.
+- **The proxy preset**: Pods has its own proxy, which reaches the app on its own network.
+- **The FrankenPHP and devcontainer images** (`ghcr.io/foxws/laravel-frankenphp`, the devcontainer image): they're no longer built here. Existing tags stay on the registry, but get no updates.
+- **Every config key but `idle`**, and the Boost skills `podman-presets`, `podman-lpod` and `podman-s3`.
+
+1. **Keep your Quadlets in your repository.** Take the files 7.x rendered (`podman/production`, `podman/development`), split each `.quadlets` file into one file per unit (`# FileName=` names it), and commit them, for example under `containers/quadlets/production`. Then:
+    - remove `StopWhenUnneeded=` lines and `Network=proxy.network` (or your proxy's network);
+    - replace the on-demand `PublishPort=127.0.0.1:18000:8000` with the port you want, or drop it when only a proxy reaches the app;
+    - in production, run the scheduler with `schedule:work` and `Restart=always` instead of the `schedule.timer`, and start it from the app's `Wants=`;
+    - replace absolute paths in your home with `%h`, such as `SetWorkingDirectory=%h/projects/my-app` in a development `.build`;
+    - for production, build the image in CI, push it to a registry and use `Image=` instead of a `.build`, so a host doesn't need your source. Pods' own [`containers/quadlets`](https://github.com/foxws/pods/tree/main/containers/quadlets) is an example of both.
+2. **Add a `pods.yml`** next to them, and install the app in Pods with "Link to Git". To pause the workers when quiet, give it a `suspend` block:
+
+    ```yaml
+    suspend:
+        containers: [my-app-queue]
+        after: 15min
+        idle_command:
+            container: my-app-queue
+            command: php -d variables_order=EGPCS /app/artisan podman:idle
+    ```
+
+3. **Remove the old on-demand units** of each app from the host (Pods 2.0 does this for you when it moves an app from on-demand to suspend): `my-app-ondemand.socket`, `my-app-ondemand.service`, and the `laravel-idle@` templates once no app uses them.
+4. **If you published `config/podman.php`**, keep only its `idle` block.
+5. **The Caddy helpers are renamed:** `Foxws\Podman\Support\PodmanCaddySites` is now `CaddySites`, and `PodmanCaddyRoutes` is now `CaddyRoutes`, in the same namespace. Update the imports in `config/octane.php`; the methods are the same.
+6. **Containerfiles built on `ghcr.io/foxws/laravel-frankenphp`** keep working with the last tag. To get updates, build on `dunglas/frankenphp` yourself, as Pods' own `containers/runtimes` does.
+7. **S3 buckets**: `podman:s3-setup` is gone. Create buckets with your storage's own tools, or a command of your app, run once as a Pods install step.
+
 ## From 6.5 to 6.6
 
 The `production` and `development` images are built on [`ghcr.io/foxws/laravel-frankenphp`](docs/runtime.md), a prebuilt FrankenPHP image with the PHP extensions, Composer, Node.js, pnpm, the PostgreSQL client and the `docker` user. Building the app no longer runs those `apt-get` and `install-php-extensions` layers. The image doesn't inherit the official image's exposed ports (80, 443, 443/udp and 2019), health check or entrypoint, so `podman ps` no longer lists those ports. See [FrankenPHP Image](docs/runtime.md).

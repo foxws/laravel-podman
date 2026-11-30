@@ -6,8 +6,8 @@ namespace Foxws\Podman\Support\Idle;
 
 /**
  * Decides whether a part of the app, like its queue or database, still has
- * work in progress, so the idle check may stop the workers while the app
- * sleeps.
+ * work in progress, so suspend may pause the workers while the app is
+ * quiet.
  */
 abstract class IdleCheck
 {

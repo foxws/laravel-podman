@@ -15,21 +15,12 @@ class PodmanServiceProvider extends PackageServiceProvider
             ->name('laravel-podman')
             ->hasConfigFile('podman')
             ->hasCommands(
-                Commands\GenerateCommand::class,
                 Commands\IdleCommand::class,
-                Commands\PublishCommand::class,
-                Commands\S3SetupCommand::class,
-                Commands\SetupCommand::class,
             );
     }
 
     public function packageRegistered(): void
     {
-        $this->app->bind(
-            Support\PodmanS3Manager::class,
-            fn (): Support\PodmanS3Manager => Support\PodmanS3Manager::fromConfig(),
-        );
-
         $this->app->singleton(Support\Idle\PodmanIdle::class);
     }
 }

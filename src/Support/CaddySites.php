@@ -6,7 +6,7 @@ namespace Foxws\Podman\Support;
 
 use Illuminate\Support\Uri;
 
-class PodmanCaddySites
+class CaddySites
 {
     /**
      * Render Caddyfile site blocks that reverse proxy sibling services
@@ -52,13 +52,13 @@ class PodmanCaddySites
      * are configured to serve from the path themselves, such as Mailpit
      * with "MP_WEBROOT".
      *
-     * To mix both kinds, use PodmanCaddyRoutes.
+     * To mix both kinds, use CaddyRoutes.
      *
      * @param  array<string, string>  $routes  Path => internal "host:port" upstream.
      */
     public static function routes(array $routes, bool $stripPrefix = true): string
     {
-        $builder = PodmanCaddyRoutes::make();
+        $builder = CaddyRoutes::make();
 
         foreach ($routes as $path => $upstream) {
             $builder->upstream($path, $upstream, $stripPrefix);

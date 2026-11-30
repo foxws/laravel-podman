@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Foxws\Podman\Support\PodmanCaddyRoutes;
+use Foxws\Podman\Support\CaddyRoutes;
 
 it('renders routes that strip or keep the path prefix', function () {
-    $config = PodmanCaddyRoutes::make()
+    $config = CaddyRoutes::make()
         ->route('/ws', 'systemd-app-reverb', 6001)
         ->route('mail/', 'systemd-app-mailpit', 8025, stripPrefix: false)
         ->render();
@@ -26,7 +26,7 @@ it('renders routes that strip or keep the path prefix', function () {
 });
 
 it('skips routes with an empty path, host or port', function () {
-    $config = PodmanCaddyRoutes::make()
+    $config = CaddyRoutes::make()
         ->route(null, 'systemd-app-reverb', 6001)
         ->route('/', 'systemd-app', 8000)
         ->route('/mail', null, 8025)
@@ -38,6 +38,6 @@ it('skips routes with an empty path, host or port', function () {
 });
 
 it('accepts a host:port upstream', function () {
-    expect(PodmanCaddyRoutes::make()->upstream('/s3', 'rustfs:9000')->render())
+    expect(CaddyRoutes::make()->upstream('/s3', 'rustfs:9000')->render())
         ->toContain("handle_path /s3/* {\n\treverse_proxy rustfs:9000\n}");
 });

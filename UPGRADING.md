@@ -2,7 +2,7 @@
 
 ## From 7 to 8
 
-8.0 keeps only what must live in your app: `php artisan podman:idle` with its checks, and the Caddy helpers (`PodmanCaddySites`, `PodmanCaddyRoutes`). Your app's Quadlets now live in its own repository as plain files, and [Pods](https://github.com/foxws/pods) 2.0 installs them from Git and manages them, with lpod 5 on each host.
+8.0 keeps only what must live in your app: `php artisan podman:idle` with its checks, and the Caddy helpers (`CaddySites`, `CaddyRoutes`). Your app's Quadlets now live in its own repository as plain files, and [Pods](https://github.com/foxws/pods) 2.0 installs them from Git and manages them, with lpod 5 on each host.
 
 Removed:
 
@@ -31,8 +31,9 @@ Removed:
 
 3. **Remove the old on-demand units** of each app from the host (Pods 2.0 does this for you when it moves an app from on-demand to suspend): `my-app-ondemand.socket`, `my-app-ondemand.service`, and the `laravel-idle@` templates once no app uses them.
 4. **If you published `config/podman.php`**, keep only its `idle` block.
-5. **Containerfiles built on `ghcr.io/foxws/laravel-frankenphp`** keep working with the last tag. To get updates, build on `dunglas/frankenphp` yourself, as Pods' own `containers/runtimes` does.
-6. **S3 buckets**: `podman:s3-setup` is gone. Create buckets with your storage's own tools, or a command of your app, run once as a Pods install step.
+5. **The Caddy helpers are renamed:** `Foxws\Podman\Support\PodmanCaddySites` is now `CaddySites`, and `PodmanCaddyRoutes` is now `CaddyRoutes`, in the same namespace. Update the imports in `config/octane.php`; the methods are the same.
+6. **Containerfiles built on `ghcr.io/foxws/laravel-frankenphp`** keep working with the last tag. To get updates, build on `dunglas/frankenphp` yourself, as Pods' own `containers/runtimes` does.
+7. **S3 buckets**: `podman:s3-setup` is gone. Create buckets with your storage's own tools, or a command of your app, run once as a Pods install step.
 
 ## From 6.5 to 6.6
 

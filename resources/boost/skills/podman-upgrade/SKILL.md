@@ -13,11 +13,11 @@ The human guide is [UPGRADING.md](https://github.com/foxws/laravel-podman/blob/m
 
 ## From 7 to 8
 
-8.0 keeps only `php artisan podman:idle` (with its checks and the `idle` config) and the Caddy helpers (`PodmanCaddySites`, `PodmanCaddyRoutes`). The presets, `podman:setup`/`publish`/`generate`/`s3-setup`, on-demand, the proxy preset, the FrankenPHP and devcontainer image builds, and every other config key are removed. The app's Quadlets live in its own repository as plain files, installed by Pods 2.0 from Git.
+8.0 keeps only `php artisan podman:idle` (with its checks and the `idle` config) and the Caddy helpers (`CaddySites`, `CaddyRoutes`). The presets, `podman:setup`/`publish`/`generate`/`s3-setup`, on-demand, the proxy preset, the FrankenPHP and devcontainer image builds, and every other config key are removed. The app's Quadlets live in its own repository as plain files, installed by Pods 2.0 from Git.
 
 1. Help the user move the Quadlets 7.x rendered (`podman/production`, `podman/development`) into the repository, such as `containers/quadlets/production`, one file per unit (named by `# FileName=`). Remove `StopWhenUnneeded=` and the proxy's `Network=`; replace the on-demand `PublishPort=` with a port of their choice, or drop it; run the production scheduler with `schedule:work` and `Restart=always`, from the app's `Wants=`, instead of its timer; replace absolute home paths with `%h`. For production, suggest an image built in CI with `Image=` instead of a `.build`. Pods' own `containers/quadlets` (github.com/foxws/pods) shows both.
 2. Suggest a `pods.yml` next to them, with `suspend: {containers: [my-app-queue], after: 15min, idle_command: {container: my-app-queue, command: php -d variables_order=EGPCS /app/artisan podman:idle}}`.
-3. A published `config/podman.php` keeps only its `idle` block.
+3. A published `config/podman.php` keeps only its `idle` block. `PodmanCaddySites` and `PodmanCaddyRoutes` are renamed to `CaddySites` and `CaddyRoutes` (same namespace, same methods): update the imports, usually in `config/octane.php`.
 4. Old on-demand units on a host (`my-app-ondemand.socket` and `.service`, the `laravel-idle@` templates): Pods 2.0 takes an app off on-demand itself. Don't remove units yourself; hand the user the commands and ask first.
 5. `podman:s3-setup` is gone: buckets are created with the storage's own tools or an app command run as a Pods install step.
 

@@ -8,7 +8,7 @@
 The parts of running a Laravel app in [Podman Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) containers that must live in the app itself:
 
 - **`php artisan podman:idle`** succeeds once the app has no work in progress: no queued, running or delayed jobs, no busy Horizon supervisor, no other client's query or transaction, and no Scout indexing. [Pods](https://github.com/foxws/pods) runs it as the idle command of suspend, which pauses the queue worker or Horizon while nobody visits the app.
-- **`PodmanCaddySites` and `PodmanCaddyRoutes`** let the app's own FrankenPHP Caddy serve Reverb, Mailpit and S3 under the app's hostnames, or under paths of its domain.
+- **`CaddySites` and `CaddyRoutes`** let the app's own FrankenPHP Caddy serve Reverb, Mailpit and S3 under the app's hostnames, or under paths of its domain.
 
 Your app's Quadlets live in its own repository, as plain files, like a `docker-compose.yml`. [Pods](https://github.com/foxws/pods) installs them from Git and manages them on one or more hosts, with [lpod](https://github.com/foxws/lpod) on each host.
 

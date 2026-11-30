@@ -7,18 +7,18 @@ order: 2
 
 An app on [Octane with FrankenPHP](https://laravel.com/docs/octane#frankenphp) has Caddy built in. Behind a proxy such as [Pods'](https://github.com/foxws/pods), an external load balancer or on Laravel Cloud, the built-in Caddy can proxy other services (Reverb, Mailpit, S3 storage) itself. You configure it through Octane's `CADDY_EXTRA_CONFIG` environment variable.
 
-`Foxws\Podman\Support\PodmanCaddySites` builds that value from env vars. Use it in `config/octane.php`:
+`Foxws\Podman\Support\CaddySites` builds that value from env vars. Use it in `config/octane.php`:
 
 ```php
-use Foxws\Podman\Support\PodmanCaddySites;
+use Foxws\Podman\Support\CaddySites;
 
 'caddy' => [
     'env' => [
         // Port must match the "--port" passed to "octane:frankenphp" in APP_COMMAND.
-        'CADDY_EXTRA_CONFIG' => PodmanCaddySites::render([
-            PodmanCaddySites::hostFromUrl((string) env('AWS_URL')) => PodmanCaddySites::hostPortFromUrl((string) env('AWS_ENDPOINT')),
-            (string) env('VITE_REVERB_HOST', env('REVERB_HOST')) => PodmanCaddySites::hostPort(env('REVERB_HOST'), env('REVERB_PORT', 6001)),
-            (string) env('MAILPIT_UI_HOST') => PodmanCaddySites::hostPort(env('MAIL_HOST'), 8025),
+        'CADDY_EXTRA_CONFIG' => CaddySites::render([
+            CaddySites::hostFromUrl((string) env('AWS_URL')) => CaddySites::hostPortFromUrl((string) env('AWS_ENDPOINT')),
+            (string) env('VITE_REVERB_HOST', env('REVERB_HOST')) => CaddySites::hostPort(env('REVERB_HOST'), env('REVERB_PORT', 6001)),
+            (string) env('MAILPIT_UI_HOST') => CaddySites::hostPort(env('MAIL_HOST'), 8025),
         ], (int) env('OCTANE_PORT', 8000)),
     ],
 ],
@@ -64,12 +64,12 @@ Some services can also run under a path of the app's own domain, such as `larave
 | RustFS console | No | The console expects to run from `/` |
 | Vite dev server | Not reliably | It serves its modules from `/`. Keep a subdomain |
 
-`PodmanCaddyRoutes` renders the routes for the app's site block, which FrankenPHP takes from `CADDY_SERVER_EXTRA_DIRECTIVES` in `config/octane.php`. Services you keep on subdomains stay in `CADDY_EXTRA_CONFIG`:
+`CaddyRoutes` renders the routes for the app's site block, which FrankenPHP takes from `CADDY_SERVER_EXTRA_DIRECTIVES` in `config/octane.php`. Services you keep on subdomains stay in `CADDY_EXTRA_CONFIG`:
 
 ```php
-use Foxws\Podman\Support\PodmanCaddyRoutes;
+use Foxws\Podman\Support\CaddyRoutes;
 
-'CADDY_SERVER_EXTRA_DIRECTIVES' => PodmanCaddyRoutes::make()
+'CADDY_SERVER_EXTRA_DIRECTIVES' => CaddyRoutes::make()
     // Reverb stays at "/", the browser connects to "/ws".
     ->route(env('VITE_REVERB_PATH'), env('REVERB_HOST'), env('REVERB_PORT', 6001))
     // Mailpit serves from "/mail/" itself.
@@ -77,7 +77,7 @@ use Foxws\Podman\Support\PodmanCaddyRoutes;
     ->render(),
 ```
 
-By default the path is stripped before the request reaches the service. Pass `stripPrefix: false` for services that serve from the path themselves. A route with an empty path, host or port is skipped, so an unset env variable turns it off. `upstream()` takes a ready `host:port` instead, and `PodmanCaddySites::routes()` is a shorthand for a list of routes that all strip or all keep their path. Setting `CADDY_SERVER_EXTRA_DIRECTIVES` replaces Octane's Mercure directives, which use the same variable.
+By default the path is stripped before the request reaches the service. Pass `stripPrefix: false` for services that serve from the path themselves. A route with an empty path, host or port is skipped, so an unset env variable turns it off. `upstream()` takes a ready `host:port` instead, and `CaddySites::routes()` is a shorthand for a list of routes that all strip or all keep their path. Setting `CADDY_SERVER_EXTRA_DIRECTIVES` replaces Octane's Mercure directives, which use the same variable.
 
 Then point the services at the path:
 

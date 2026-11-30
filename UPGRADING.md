@@ -1,5 +1,45 @@
 # Upgrading
 
+## From 7 to 8
+
+8.0 keeps what must live in your app, `php artisan podman:idle`, and the presets for your project's Quadlets. On-demand, the `proxy` preset and the scheduler timer are gone: [Pods](https://github.com/foxws/pods) 2.0 and lpod 5 take their place.
+
+- **On-demand is gone.** The app and its services run all the time. Pods' suspend pauses the queue worker or Horizon while nobody visits the app, with `podman:idle` as its idle command (see [`podman:idle`](docs/commands.md#podmanidle)). The `ondemand` preset, the `ondemand` config and its `{{ondemand…}}` placeholders are removed.
+- **The `proxy` preset is gone.** A proxy such as Pods' reaches the app on its own network (`{{application}}.network`). The app no longer joins `proxy.network`, and the `{{proxy}}` and `{{proxyCerts}}` placeholders and the `proxy` substitution are removed. `PodmanCaddySites` and `PodmanCaddyRoutes`, for the app's own Caddy, stay.
+- **The production scheduler runs `schedule:work`** in its container, with the app, instead of a timer rendered from the schedule. `systemd/schedule.timer` and `{{scheduleCalendar}}` are removed.
+- **The app is published on `127.0.0.1:8000`** (`port`, `PODMAN_PORT`, `{{appPort}}`) instead of the on-demand port.
+
+1. If you published `config/podman.php`:
+    - remove the `ondemand` block, and `ondemand` and `proxy` from `presets`;
+    - remove `'proxy' => env('PODMAN_PROXY_PREFIX', 'proxy')` from `substitutions`;
+    - add `'port' => env('PODMAN_PORT', 8000),`.
+2. If you published presets:
+    - delete `containers/stubs/ondemand`, `containers/stubs/proxy` and `containers/stubs/production/systemd`;
+    - in every `.quadlets` file, remove the `StopWhenUnneeded={{ondemand}}` and `Network={{proxy}}.network` lines, and replace `{{ondemandPort}}` with `{{appPort}}`;
+    - in `production`, take `quadlets/schedule.quadlets` from the vendor's `stubs/production`, and change `{{application}}-schedule.timer` to `{{application}}-schedule.container` on the app's `Wants=` line.
+3. Regenerate, then reinstall the app and the scheduler, and remove the old units. Replace `my-app` with your app's name:
+
+    ```bash
+    php artisan podman:generate production   # or development
+    lpod install production/app.quadlets --replace
+    lpod install production/schedule.quadlets --replace
+    lpod remove my-app-ondemand.socket
+    lpod remove my-app-schedule.timer
+    ```
+
+    The shared `laravel-idle@.timer` and `laravel-idle@.service` templates can go once no app on the host uses on-demand.
+4. Move the app's hostnames to Pods' proxy before removing the `proxy` preset's container. `lpod remove` deletes its volumes, including its certificates.
+5. To pause the workers when quiet, add a `suspend` block to the app's `pods.yml` in Pods:
+
+    ```yaml
+    suspend:
+        containers: [my-app-queue]
+        after: 15min
+        idle_command:
+            container: my-app-queue
+            command: php -d variables_order=EGPCS /app/artisan podman:idle
+    ```
+
 ## From 6.5 to 6.6
 
 The `production` and `development` images are built on [`ghcr.io/foxws/laravel-frankenphp`](docs/runtime.md), a prebuilt FrankenPHP image with the PHP extensions, Composer, Node.js, pnpm, the PostgreSQL client and the `docker` user. Building the app no longer runs those `apt-get` and `install-php-extensions` layers. The image doesn't inherit the official image's exposed ports (80, 443, 443/udp and 2019), health check or entrypoint, so `podman ps` no longer lists those ports. See [FrankenPHP Image](docs/runtime.md).

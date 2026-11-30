@@ -29,7 +29,7 @@ You customize the package in two places:
 | `s3_buckets` | `PODMAN_S3_BUCKETS` | see `config/podman.php` | Buckets `podman:s3-setup` creates. See [S3 Buckets](s3.md) |
 | `s3_cors_buckets` | `PODMAN_S3_CORS_BUCKETS` | see `config/podman.php` | Which of those buckets get the CORS policy |
 | `substitutions` | *(none)* | `[]` | Your own `{{placeholder}}` values. See [Your own placeholders](#your-own-placeholders) |
-| `ondemand.*` | `PODMAN_ONDEMAND_*` | enabled | Start the app on its first request and stop it when idle. See [On-demand services](ondemand.md) |
+| `port` | `PODMAN_PORT` | `8000` | The port the app is published on, on `127.0.0.1` (`{{appPort}}`). Give each app on a host its own |
 
 `presets`, `s3_buckets` and `s3_cors_buckets` take a PHP array or a comma-separated string.
 
@@ -59,8 +59,6 @@ Templates contain `{{placeholder}}` tokens. `podman:publish` leaves them as they
 | --- | --- |
 | `{{application}}` | `quadlet_prefix`, kebab-cased |
 | `{{containerPrefix}}` | `container_prefix` (default `systemd-`), so `{{containerPrefix}}{{application}}-pgsql` is the database container |
-| `{{proxy}}` | Name of the `proxy` service, network and volumes: `proxy`, or the `proxy` substitution (`PODMAN_PROXY_PREFIX`) |
-| `{{proxyCerts}}` | `local_certs` when `app.env` is `local`, so the `proxy` preset signs certificates with Caddy's own CA. Empty otherwise, so Caddy gets Let's Encrypt certificates |
 | `{{appEnv}}` | `app.env` |
 | `{{appName}}` | `app.name` |
 | `{{appUrl}}` | `app.url` |
@@ -70,15 +68,15 @@ Templates contain `{{placeholder}}` tokens. `podman:publish` leaves them as they
 | `{{configPath}}` | `config_path` (the same as `working_path` unless set) |
 | `{{runtimePath}}` | The preset's rendered `runtimes/` folder, e.g. `podman/production/runtimes` |
 | `{{systemctl}}` | `systemctl --user`, or `systemctl` when `quadlet_uid` is `0` (root) |
-| `{{ondemand}}`, `{{ondemandListen}}`, `{{ondemandPort}}`, `{{ondemandIdleTimeout}}`, `{{appUpstream}}` | [On-demand](ondemand.md) settings |
-| `{{scheduleCalendar}}` | One `OnCalendar=` line per time a task in the app's schedule is due, for the `production` scheduler timer. See [Services](#services) |
-| `{{viteHost}}`, `{{reverbHost}}`, `{{s3Host}}`, `{{s3ConsoleHost}}`, `{{mailHost}}` | Subdomains of `{{appHost}}` the `proxy` preset routes: `vite.`, `ws.`, `s3.`, `fs.` and `mail.` |
+| `{{appPort}}` | `port` (default `8000`), the app's publish on `127.0.0.1` |
+| `{{appUpstream}}` | The app container on the app's network: `systemd-{app}:8000` |
+| `{{viteHost}}`, `{{reverbHost}}`, `{{s3Host}}`, `{{s3ConsoleHost}}`, `{{mailHost}}` | Subdomains of `{{appHost}}` for the services, as `PodmanCaddySites` and a proxy in front route them: `vite.`, `ws.`, `s3.`, `fs.` and `mail.` |
 | `{{viteUpstream}}`, `{{reverbUpstream}}`, `{{s3Upstream}}`, `{{s3ConsoleUpstream}}`, `{{mailUpstream}}` | The presets' services on the app's network: `systemd-{app}-vite:5173`, `-reverb:6001`, `-rustfs:9000`, `-rustfs:9001` and `-mailpit:8025` (web UI). Reverb's port assumes `REVERB_SERVER_PORT=6001`, as the presets expose. Override one in `substitutions` when a service runs elsewhere |
 
-`{{configPath}}` is useful for keeping a service's config outside the project, for example in your own `proxy.quadlets`:
+`{{configPath}}` is useful for keeping a service's config outside the project, for example in your own `.quadlets` file:
 
 ```ini
-Volume={{configPath}}/{{proxy}}:/etc/caddy:rw,z,U
+Volume={{configPath}}/{{application}}-search:/config:rw,z,U
 ```
 
 ### Your own placeholders
@@ -125,9 +123,8 @@ Every preset except `devcontainer` and `s3` includes `app` plus these services. 
 
 `production` also includes `schedule` and `inertia-ssr`, which run alongside the app. `reverb` ([Laravel Reverb](https://laravel.com/docs/reverb)) is included too, but doesn't start by default. See [Adding Reverb](#adding-reverb).
 
-In `production`, the queue worker and Horizon start at boot, and `systemd/schedule.timer` runs `schedule:run`. Install the timer with `lpod install production/my-app-schedule.timer`.
+In `production`, the queue worker and Horizon start at boot, and the `schedule` container runs `schedule:work` with the app.
 
-The timer only fires in the minutes a task is due. `podman:generate` reads the app's schedule and renders one `OnCalendar=` line per due time into the `{{scheduleCalendar}}` placeholder, so a schedule with an hourly task and a nightly one wakes the stack 25 times a day instead of 1440. `schedule:run` runs every task due in the minute it starts, so no task is skipped. Each due minute also gets a wake-up 30 seconds before it, so the database and cache are ready in time (see [The scheduler while sleeping](ondemand.md#the-scheduler-while-sleeping)). Regenerate and reinstall the timer after changing the schedule. It fires every minute instead when the schedule is empty, has a task that runs every minute or more often (`everySecond()` and friends), uses cron syntax systemd can't express (`L`, `W` or `#`), or a timezone that isn't a name like `Europe/Amsterdam`.
 
 ### Swapping the database or cache
 
@@ -156,7 +153,7 @@ Then update `.env` (`DB_CONNECTION`, `DB_HOST` and so on) so Laravel connects to
 
 ### Replacing the queue worker with Horizon
 
-`app.quadlets` starts `queue` alongside the app through its `Wants=` line. To use `horizon` instead, publish the preset and change `queue` to `horizon` on that line (in `production`, the line ends with `schedule.timer`):
+`app.quadlets` starts `queue` alongside the app through its `Wants=` line. To use `horizon` instead, publish the preset and change `queue` to `horizon` on that line:
 
 ```ini
 Wants={{application}}-mailpit.container {{application}}-horizon.container {{application}}-schedule.container
@@ -196,9 +193,9 @@ lpod install production/app.quadlets --replace
 | --- | --- | --- |
 | `Requires=` | Hard dependency. If the target fails, this unit stops too | `app` → database and cache |
 | `After=` | Start order only | Together with `Requires=`/`Wants=` |
-| `Wants=` | Soft dependency. Tries to start the target, but doesn't fail without it | `app` → `mailpit`/`reverb`/`vite`, `queue`/`schedule` in `development`, and `queue`/`schedule.timer` in `production` |
+| `Wants=` | Soft dependency. Tries to start the target, but doesn't fail without it | `app` → `mailpit`/`reverb`/`vite`, `queue`/`schedule` |
 | `PartOf=` | Stopping or restarting the target also stops or restarts this unit | `vite`/`inertia-ssr`, and `horizon`/`queue`/`schedule` in `development` → `app` |
-| `BindsTo=` | Like `Requires=`, and also stops when the target stops. Not used: it counts as needing the target, which keeps an [on-demand](ondemand.md) app running | |
+| `BindsTo=` | Like `Requires=`, and also stops when the target stops. Not used: a sidecar's restart would take the app down with it | |
 
 ## Other tasks
 
@@ -236,13 +233,11 @@ Then regenerate and reinstall the services.
 
 ### Running several apps on one host
 
-Pass `--application=` to `lpod install` (needs Podman 6 or later), so each app gets its own install folder. With on-demand services, also give each app its own `ondemand.listen` and `ondemand.port`.
+Pass `--application=` to `lpod install` (needs Podman 6 or later), so each app gets its own install folder. Also give each app its own `port` (`PODMAN_PORT`).
 
-### Proxying services without the `proxy` preset
+### Serving the services under the app's hostnames
 
-`production` runs [Octane with FrankenPHP](https://laravel.com/docs/octane#frankenphp), which has Caddy built in. This is separate from the `proxy` preset's Caddy container (see [Proxy](proxy.md)).
-
-If you don't use the `proxy` preset, for example behind an external load balancer or on Laravel Cloud, the built-in Caddy can proxy other services (Reverb, Mailpit, S3 storage) itself. You configure it through Octane's `CADDY_EXTRA_CONFIG` environment variable.
+`production` runs [Octane with FrankenPHP](https://laravel.com/docs/octane#frankenphp), which has Caddy built in. Behind a proxy such as Pods', an external load balancer or on Laravel Cloud, the built-in Caddy can proxy other services (Reverb, Mailpit, S3 storage) itself. You configure it through Octane's `CADDY_EXTRA_CONFIG` environment variable.
 
 `Foxws\Podman\Support\PodmanCaddySites` builds that value from env vars. Use it in `config/octane.php`:
 
@@ -261,7 +256,7 @@ use Foxws\Podman\Support\PodmanCaddySites;
 ],
 ```
 
-With `AWS_URL=https://s3.laravel.test`, `VITE_REVERB_HOST=ws.laravel.test` and `MAILPIT_UI_HOST=mail.laravel.test` in `.env` (the same subdomains the [`proxy` preset](proxy.md) uses), you get:
+With `AWS_URL=https://s3.laravel.test`, `VITE_REVERB_HOST=ws.laravel.test` and `MAILPIT_UI_HOST=mail.laravel.test` in `.env` (the subdomains the presets name), you get:
 
 | Hostname | Upstream | Env vars |
 | --- | --- | --- |
@@ -333,7 +328,7 @@ Then point the services at the path:
     Environment=MP_WEBROOT={{mailpitPath}}
     ```
 
-Your TLS proxy in front of the app must forward WebSocket upgrades for `/ws`. With the [`proxy` preset](proxy.md) that works out of the box, since it already sends the app's domain to the app.
+Your TLS proxy in front of the app must forward WebSocket upgrades for `/ws`. Pods' proxy does, since it sends the app's domain to the app.
 
 ### Rendering presets from code
 
@@ -370,7 +365,6 @@ It runs `podman` by default. Set `PODMAN_BINARY=podman-remote` when it runs in a
 
 - [Command Reference](commands.md)
 - [Setting up without PHP](host-setup.md)
-- [Proxy](proxy.md)
 - [S3 Buckets](s3.md)
 - [`lpod` CLI](lpod.md)
 - [CI: Building a Container Image](ci-build.md)

@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\File;
 
 beforeEach(function () {
@@ -25,12 +24,12 @@ it('generates the selected preset to the publish path', function () {
 });
 
 it('accepts the preset name as an argument, skipping the prompt', function () {
-    $this->artisan('podman:generate', ['preset' => 'proxy'])
-        ->expectsOutputToContain("Preset proxy generated to {$this->publishPath}/proxy")
+    $this->artisan('podman:generate', ['preset' => 'development'])
+        ->expectsOutputToContain("Preset development generated to {$this->publishPath}/development")
         ->assertExitCode(0);
 
-    expect(File::exists("{$this->publishPath}/proxy/proxy.quadlets"))->toBeTrue()
-        ->and(File::exists("{$this->publishPath}/proxy/runtimes/Caddyfile"))->toBeTrue();
+    expect(File::exists("{$this->publishPath}/development/app.quadlets"))->toBeTrue()
+        ->and(File::exists("{$this->publishPath}/development/runtimes/Containerfile"))->toBeTrue();
 });
 
 it('substitutes placeholders in the generated quadlets file', function () {
@@ -64,11 +63,11 @@ it('overrides the working path for this run via --working-path', function () {
 it('refuses to run when podman is disabled', function () {
     config(['podman.enabled' => false]);
 
-    $this->artisan('podman:generate', ['preset' => 'proxy'])
+    $this->artisan('podman:generate', ['preset' => 'development'])
         ->expectsOutputToContain('Podman is disabled.')
         ->assertExitCode(1);
 
-    expect(File::isDirectory("{$this->publishPath}/proxy"))->toBeFalse();
+    expect(File::isDirectory("{$this->publishPath}/development"))->toBeFalse();
 });
 
 it('starts a queue worker alongside the app instead of horizon in development', function () {
@@ -113,57 +112,34 @@ it('does not start reverb with the app by default', function (string $preset) {
         ->not->toContain("{$application}-reverb.container");
 })->with(['development', 'production']);
 
-it('renders the app always-on when on-demand is disabled', function (string $preset) {
-    config(['podman.ondemand.enabled' => false]);
-
-    $this->artisan('podman:generate', ['preset' => $preset])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/{$preset}/app.quadlets"))->toContain('StopWhenUnneeded=no');
-})->with(['development', 'production']);
-
-it('renders the app on-demand by default', function (string $preset) {
+it('runs the app all the time on its own network, published on the configured port', function (string $preset) {
     config([
         'podman.quadlet_prefix' => 'acme',
-        'podman.ondemand.port' => 19000,
+        'podman.port' => 19000,
     ]);
 
     $this->artisan('podman:generate', ['preset' => $preset])->assertExitCode(0);
 
     expect(File::get("{$this->publishPath}/{$preset}/app.quadlets"))
-        ->toContain('StopWhenUnneeded=yes')
+        ->not->toContain('StopWhenUnneeded=')
+        ->toMatch('/^Network=acme\\.network$/m')
+        ->not->toContain('Network=proxy')
         ->toContain('PublishPort=127.0.0.1:19000:8000')
         ->toContain("Notify=healthy\nHealthStartupCmd=")
         ->toContain('HealthStartupInterval=1s');
 })->with(['development', 'production']);
 
-it('renders the on-demand socket in its own preset', function () {
-    config([
-        'podman.quadlet_prefix' => 'acme',
-        'podman.ondemand.listen' => '0.0.0.0:9000',
-        'podman.ondemand.port' => 19000,
-        'podman.ondemand.idle_timeout' => '5min',
-    ]);
-
-    $this->artisan('podman:generate', ['preset' => 'ondemand'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/ondemand/acme-ondemand.socket"))
-        ->toContain('ListenStream=0.0.0.0:9000')
-        ->and(File::get("{$this->publishPath}/ondemand/acme-ondemand.service"))
-        ->toContain('Requires=acme.service acme-ondemand.socket')
-        ->toContain('--exit-idle-time=5min 127.0.0.1:19000');
-});
-
-it('lets services sleep with the app by default', function (string $preset) {
+it('keeps services running all the time, ready once healthy', function (string $preset) {
     $this->artisan('podman:generate', ['preset' => $preset])->assertExitCode(0);
 
     expect(File::get("{$this->publishPath}/{$preset}/pgsql.quadlets"))
-        ->toContain('StopWhenUnneeded=yes')
+        ->not->toContain('StopWhenUnneeded=')
         ->toContain("Notify=healthy\nHealthStartupCmd=pg_isready -q -h 127.0.0.1 -U \"\$\$POSTGRES_USER\" -d postgres")
         ->toContain('HealthCmd=pg_isready -q -h 127.0.0.1 -U "$$POSTGRES_USER" -d postgres')
         ->and(File::get("{$this->publishPath}/{$preset}/rustfs.quadlets"))
-        ->toContain('StopWhenUnneeded=yes')
+        ->not->toContain('StopWhenUnneeded=')
         ->and(File::get("{$this->publishPath}/{$preset}/typesense.quadlets"))
-        ->toContain('StopWhenUnneeded=yes')
+        ->not->toContain('StopWhenUnneeded=')
         ->not->toContain('PartOf=');
 
     foreach (['pgsql', 'mysql', 'mariadb', 'mongodb', 'valkey', 'redis', 'rustfs', 'typesense', 'meilisearch', 'mailpit'] as $service) {
@@ -173,100 +149,21 @@ it('lets services sleep with the app by default', function (string $preset) {
 
     foreach (['mailpit', 'reverb'] as $service) {
         expect(File::get("{$this->publishPath}/{$preset}/{$service}.quadlets"))
-            ->toContain('StopWhenUnneeded=yes')
+            ->not->toContain('StopWhenUnneeded=')
             ->not->toContain('PartOf=');
     }
 })->with(['development', 'production']);
 
-it('keeps services running when on-demand is disabled', function () {
-    config(['podman.quadlet_prefix' => 'acme', 'podman.ondemand.enabled' => false]);
-
-    $this->artisan('podman:generate', ['preset' => 'development'])->assertExitCode(0);
-    $this->artisan('podman:generate', ['preset' => 'ondemand'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/development/pgsql.quadlets"))->toContain('StopWhenUnneeded=no')
-        ->and(File::get("{$this->publishPath}/ondemand/laravel-idle@acme.service.d/idle.conf"))->toContain('Environment="LARAVEL_ONDEMAND=no"');
-});
-
-it('renders a shared idle check that stops the queue workers, then the scheduler timer', function () {
-    config(['podman.quadlet_prefix' => 'acme', 'podman.quadlet_uid' => 1000]);
-
-    $this->artisan('podman:generate', ['preset' => 'ondemand'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/ondemand/laravel-idle@.service"))
-        ->toContain(<<<'UNIT'
-            TimeoutStartSec=50
-            Environment="LARAVEL_IDLE_WORKERS=queue horizon"
-            Environment="LARAVEL_CONTAINER_PREFIX=systemd-"
-            Environment="LARAVEL_ONDEMAND=yes"
-            ExecCondition=/usr/bin/test "${LARAVEL_ONDEMAND}" = yes
-            ExecCondition=systemctl --user --quiet is-active %i-ondemand.socket
-            ExecCondition=/bin/sh -c 'case "$$(systemctl --user is-active %i.service)" in inactive|failed) exit 0;; *) exit 1;; esac'
-            ExecCondition=/bin/sh -c '! systemctl --user --quiet is-active %i-schedule.service || { echo "The scheduler of %i is still running."; exit 1; }'
-            ExecCondition=/bin/sh -c 'for worker in $$LARAVEL_IDLE_WORKERS; do ! systemctl --user --quiet is-active %i-$$worker.service || podman exec "$${LARAVEL_CONTAINER_PREFIX}%i-$$worker" php -d variables_order=EGPCS /app/artisan podman:idle || { echo "%i has work in progress, keeping its workers running."; exit 1; }; done'
-            UNIT)
-        ->toContain(<<<'UNIT'
-            ExecCondition=/bin/sh -c 'case "$$(systemctl --user is-active %i.service)" in inactive|failed) exit 0;; *) exit 1;; esac'
-            ExecStart=-/bin/sh -c 'for worker in $$LARAVEL_IDLE_WORKERS; do ! systemctl --user --quiet is-active %i-$$worker.service || systemctl --user stop --no-block %i-$$worker.service; done'
-            UNIT)
-        ->toContain(<<<'UNIT'
-            ExecStart=-/bin/sh -c '! systemctl --user --quiet is-active %i-schedule.timer || ! systemctl --user cat %i-schedule.timer | grep -qxF "OnCalendar=*-*-* *:*:00" || exec systemctl --user stop --no-block %i-schedule.timer'
-            UNIT)
-        ->not->toContain('acme');
-});
-
-it('starts the idle check with the on-demand socket', function () {
-    config(['podman.quadlet_prefix' => 'acme']);
-
-    $this->artisan('podman:generate', ['preset' => 'ondemand'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/ondemand/acme-ondemand.socket"))
-        ->toContain('Wants=laravel-idle@acme.timer')
-        ->and(File::get("{$this->publishPath}/ondemand/laravel-idle@.timer"))
-        ->toContain('PartOf=%i-ondemand.socket')
-        ->not->toContain('[Install]')
-        ->and(File::exists("{$this->publishPath}/ondemand/acme-idle.timer"))->toBeFalse()
-        ->and(File::exists("{$this->publishPath}/ondemand/acme-idle.service"))->toBeFalse();
-});
-
-it('renders the app\'s idle settings into a drop-in', function () {
-    config([
-        'podman.quadlet_prefix' => 'acme',
-        'podman.container_prefix' => 'lab-',
-        'podman.ondemand.idle_workers' => 'horizon, imports',
-    ]);
-
-    $this->artisan('podman:generate', ['preset' => 'ondemand'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/ondemand/laravel-idle@acme.service.d/idle.conf"))
-        ->toContain('[Service]')
-        ->toContain(<<<'UNIT'
-            Environment="LARAVEL_IDLE_WORKERS=horizon imports"
-            Environment="LARAVEL_CONTAINER_PREFIX=lab-"
-            Environment="LARAVEL_ONDEMAND=yes"
-            UNIT);
-});
-
-it('renders an idle check for the system service manager when installed as root', function () {
-    config(['podman.quadlet_prefix' => 'acme', 'podman.quadlet_uid' => 0]);
-
-    $this->artisan('podman:generate', ['preset' => 'ondemand'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/ondemand/laravel-idle@.service"))
-        ->toContain("ExecStart=-/bin/sh -c '! systemctl --quiet is-active %i-schedule.timer || ! systemctl cat %i-schedule.timer | grep -qxF \"OnCalendar=*-*-* *:*:00\" || exec systemctl stop --no-block %i-schedule.timer'")
-        ->not->toContain('--user');
-});
-
-it('wakes the production queue worker and scheduler timer with the app', function () {
+it('starts the production queue worker and scheduler with the app', function () {
     config(['podman.quadlet_prefix' => 'acme']);
 
     $this->artisan('podman:generate', ['preset' => 'production'])->assertExitCode(0);
 
     expect(File::get("{$this->publishPath}/production/app.quadlets"))
-        ->toMatch('/^Wants=.*acme-queue\\.container acme-schedule\\.timer$/m');
+        ->toMatch('/^Wants=.*acme-queue\\.container acme-schedule\\.container$/m');
 });
 
-it('runs the production queue worker and scheduler independently of the app', function () {
+it('runs the production queue worker independently of the app, and the scheduler with it', function () {
     $this->artisan('podman:generate', ['preset' => 'production'])->assertExitCode(0);
 
     $application = config('podman.quadlet_prefix');
@@ -276,87 +173,21 @@ it('runs the production queue worker and scheduler independently of the app', fu
         ->toContain('WantedBy=default.target')
         ->not->toContain("{$application}.container")
         ->and(File::get("{$path}/schedule.quadlets"))
-        ->toContain('artisan schedule:run')
-        ->toContain('Type=oneshot')
-        ->and(File::get("{$path}/{$application}-schedule.timer"))
-        ->toContain('OnCalendar=*-*-* *:*:00');
-});
-
-it('renders the scheduler timer from the app\'s schedule', function () {
-    config(['app.timezone' => 'UTC']);
-
-    $schedule = app(Schedule::class);
-    $schedule->command('horizon:snapshot')->hourly();
-    $schedule->command('model:prune')->dailyAt('02:30');
-
-    $this->artisan('podman:generate', ['preset' => 'production'])->assertExitCode(0);
-
-    $application = config('podman.quadlet_prefix');
-
-    expect(File::get("{$this->publishPath}/production/{$application}-schedule.timer"))
-        ->toContain(<<<'UNIT'
-            [Timer]
-            OnCalendar=*-*-* *:00:00 UTC
-            OnCalendar=*-*-* 02:30:00 UTC
-            OnCalendar=*-*-* *:59:30 UTC
-            OnCalendar=*-*-* 02:29:30 UTC
-            AccuracySec=1s
-            UNIT)
-        ->not->toContain('OnCalendar=*-*-* *:*:00');
-});
-
-it('lets the scheduler wait for the due minute after a wake-up', function () {
-    config(['podman.quadlet_prefix' => 'acme', 'podman.quadlet_uid' => 1000]);
-
-    $this->artisan('podman:generate', ['preset' => 'production'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/production/schedule.quadlets"))
-        ->toContain(<<<'UNIT'
-            ExecStartPre=-/bin/sh -c 'trigger=$$(systemctl --user show -P LastTriggerUSec --timestamp=unix acme-schedule.timer); trigger=$${trigger#@}; case "$$trigger" in ""|*[!0-9]*) exit 0;; esac; [ $$((trigger %% 60)) -ge 30 ] || exit 0; wait=$$(( (trigger / 60 + 1) * 60 - $$(date +%%s) )); [ "$$wait" -le 0 ] || exec sleep "$$wait"'
-            UNIT);
-});
-
-it('points the proxy at the app or its on-demand socket', function () {
-    config(['podman.quadlet_prefix' => 'acme', 'podman.ondemand.enabled' => false]);
-
-    $this->artisan('podman:generate', ['preset' => 'proxy'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/proxy/runtimes/sites/laravel.Caddyfile"))
-        ->toContain('reverse_proxy systemd-acme:8000');
-
-    config(['podman.ondemand.enabled' => true, 'podman.ondemand.listen' => '0.0.0.0:9000']);
-
-    $this->artisan('podman:generate', ['preset' => 'proxy'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/proxy/runtimes/sites/laravel.Caddyfile"))
-        ->toContain('reverse_proxy host.containers.internal:9000');
-});
-
-it('routes the app and its services through placeholders in the default proxy site', function () {
-    config([
-        'app.url' => 'https://laravel.test',
-        'podman.quadlet_prefix' => 'acme',
-        'podman.substitutions' => ['viteHost' => 'hmr.{{appHost}}'],
-    ]);
-
-    $this->artisan('podman:generate', ['preset' => 'proxy'])->assertExitCode(0);
-
-    expect(File::get("{$this->publishPath}/proxy/runtimes/sites/laravel.Caddyfile"))
-        ->toStartWith('laravel.test {')
-        ->toContain("hmr.laravel.test {\n\timport compress\n\treverse_proxy systemd-acme-vite:5173")
-        ->toContain("ws.laravel.test {\n\treverse_proxy systemd-acme-reverb:6001")
-        ->toContain("mail.laravel.test {\n\treverse_proxy systemd-acme-mailpit:8025")
-        ->not->toContain('{{');
+        ->toContain('artisan schedule:work')
+        ->toContain("PartOf={$application}.container")
+        ->toContain('Restart=always')
+        ->not->toContain('Type=oneshot')
+        ->and(File::exists("{$path}/{$application}-schedule.timer"))->toBeFalse();
 });
 
 it('removes output left over from a previous generate', function () {
-    File::ensureDirectoryExists("{$this->publishPath}/proxy");
-    File::put("{$this->publishPath}/proxy/stale.quadlets", '');
+    File::ensureDirectoryExists("{$this->publishPath}/development");
+    File::put("{$this->publishPath}/development/stale.quadlets", '');
 
-    $this->artisan('podman:generate', ['preset' => 'proxy'])->assertExitCode(0);
+    $this->artisan('podman:generate', ['preset' => 'development'])->assertExitCode(0);
 
-    expect(File::exists("{$this->publishPath}/proxy/stale.quadlets"))->toBeFalse()
-        ->and(File::exists("{$this->publishPath}/proxy/proxy.quadlets"))->toBeTrue();
+    expect(File::exists("{$this->publishPath}/development/stale.quadlets"))->toBeFalse()
+        ->and(File::exists("{$this->publishPath}/development/app.quadlets"))->toBeTrue();
 });
 
 it('never removes preset templates that live in the publish path', function () {
@@ -390,7 +221,7 @@ it('builds the app image on the published FrankenPHP image', function (string $p
     'development' => ['development', 'ghcr.io/foxws/laravel-frankenphp:php-8.5-dev'],
 ]);
 
-it('stops development queue workers with the on-demand app', function (string $worker) {
+it('stops development queue workers with the app', function (string $worker) {
     $this->artisan('podman:generate', ['preset' => 'development'])->assertExitCode(0);
 
     $application = config('podman.quadlet_prefix');
@@ -400,7 +231,7 @@ it('stops development queue workers with the on-demand app', function (string $w
         ->not->toContain("BindsTo={$application}.container");
 })->with(['queue', 'horizon']);
 
-it('keeps production queue workers running while the on-demand app is idle', function (string $worker) {
+it('keeps production queue workers running on their own', function (string $worker) {
     $this->artisan('podman:generate', ['preset' => 'production'])->assertExitCode(0);
 
     $application = config('podman.quadlet_prefix');

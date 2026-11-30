@@ -1,15 +1,33 @@
 ---
 name: podman-upgrade
-description: Upgrade foxws/laravel-podman between major and minor versions (v3 through 6.6), including published presets in containers/stubs, volumes and the on-demand idle check. Use when upgrading the package, or when published presets or installed units look older than the installed version.
+description: Upgrade foxws/laravel-podman between major and minor versions (v3 through 8.0), including published presets in containers/stubs, volumes, and the removal of on-demand and the proxy preset in 8.0. Use when upgrading the package, or when published presets or installed units look older than the installed version.
 ---
 
 # Upgrading laravel-podman
 
-Check the installed version with `composer show foxws/laravel-podman`. Coming from v3, do "From v3 to v4" first, then "From v4 to v5", then "From v5 to v6", then "From 6.0 to 6.1", then "From 6.2 to 6.3", then "From 6.3 to 6.4", then "From 6.4 to 6.5", then "From 6.5 to 6.6".
+Check the installed version with `composer show foxws/laravel-podman`. Coming from v3, do "From v3 to v4" first, then "From v4 to v5", then "From v5 to v6", then "From 6.0 to 6.1", then "From 6.2 to 6.3", then "From 6.3 to 6.4", then "From 6.4 to 6.5", then "From 6.5 to 6.6", then "From 7 to 8" (7.0 itself needs no steps).
 
 **Ask first:** Never run a command that deletes or overwrites data without the user's explicit confirmation first, such as `podman volume rm`, `podman volume import` into a volume with data, `lpod remove` or `lpod uninstall`. An upgrade that moves data to new volumes leaves the old ones in place; the user removes them once they've checked their data. See "Destructive commands" in the `podman-lpod` skill for the full list.
 
 The human guide is [UPGRADING.md](https://github.com/foxws/laravel-podman/blob/main/UPGRADING.md). It isn't shipped in `vendor/`, and these notes cover the same steps.
+
+## From 7 to 8
+
+On-demand, the `proxy` preset and the scheduler timer are removed; the app and its services run all the time, and Pods 2.0's suspend pauses the workers when quiet, with `podman:idle` as its idle command.
+
+1. Published `config/podman.php`: remove the `ondemand` block, `ondemand` and `proxy` from `presets`, and the `proxy` substitution; add `'port' => env('PODMAN_PORT', 8000),`.
+2. Published presets: delete `containers/stubs/ondemand`, `containers/stubs/proxy` and `containers/stubs/production/systemd`. In every `.quadlets` file, remove `StopWhenUnneeded={{ondemand}}` and `Network={{proxy}}.network`, and replace `{{ondemandPort}}` with `{{appPort}}`. In `production`, take `quadlets/schedule.quadlets` from the vendor (`schedule:work`, `PartOf=` the app, `Restart=always`) and change `-schedule.timer` to `-schedule.container` on the app's `Wants=` line.
+3. Run `php artisan podman:generate production` (or `development`), then hand the user these commands (don't run them yourself unless asked; `lpod remove` is destructive):
+
+```bash
+lpod install production/app.quadlets --replace
+lpod install production/schedule.quadlets --replace
+lpod remove my-app-ondemand.socket
+lpod remove my-app-schedule.timer
+```
+
+4. The `proxy` preset's container: only after the user has moved the app's hostnames to Pods' proxy, and with their confirmation, since `lpod remove` deletes its volumes and certificates.
+5. For pausing the workers, suggest a `suspend` block in the app's `pods.yml` with `idle_command: {container: my-app-queue, command: php -d variables_order=EGPCS /app/artisan podman:idle}`.
 
 ## From 6.5 to 6.6
 

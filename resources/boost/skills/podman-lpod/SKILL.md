@@ -75,16 +75,9 @@ lpod print my-app                    # show the generated systemd unit
 
 After changing a `.quadlets` file or its template, regenerate and reinstall with `--replace`, then restart the service.
 
-## On-demand idle check
+## Pausing workers when quiet
 
-The idle check comes with the on-demand socket: `lpod install ondemand/my-app-ondemand.socket --replace` installs and starts it. There's no separate enable step. It's the `laravel-idle@.timer`/`laravel-idle@.service` template shared by every app on the host, run as `laravel-idle@my-app`, with the app's settings in the drop-in `laravel-idle@my-app.service.d/idle.conf` (lpod v3.1.0 and later).
-
-```bash
-lpod idle my-app                     # run the check once (lpod v3.0.0 and later)
-journalctl --user -u laravel-idle@my-app
-```
-
-The workers it checks and stops are set with `PODMAN_ONDEMAND_IDLE_WORKERS` (default `queue,horizon`); regenerate the `ondemand` preset and reinstall the socket after changing it. `lpod idle disable` only turns off the `lpod-idle@` timer of lpod releases before v3.0.0, and `lpod idle enable` only prints how to install the socket.
+On-demand is gone since 8.0. [Pods](https://github.com/foxws/pods) pauses the queue worker or Horizon while nobody visits the app (suspend), with `php -d variables_order=EGPCS /app/artisan podman:idle` as the idle command in the app's `pods.yml` (`suspend.idle_command`). The app and its services run all the time.
 
 ## Installing and upgrading lpod
 

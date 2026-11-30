@@ -52,8 +52,6 @@ If you run production in these containers, install it as a regular dependency, n
 | `development`       | App and services, with your working copy mounted for local editing, built on a prebuilt [FrankenPHP image](runtime.md). **Enabled by default.** |
 | `production`        | [FrankenPHP](https://frankenphp.dev/) and [Octane](https://laravel.com/docs/octane) image with the app code baked in, for servers, built on a prebuilt [FrankenPHP image](runtime.md). Commented out by default. |
 | `devcontainer`      | [Dev Containers](https://containers.dev/) image for VS Code/JetBrains. See [Devcontainer](devcontainer.md). Commented out by default. |
-| `ondemand`          | Socket that starts the app on its first request, so it and its services can sleep when idle. See [On-demand services](ondemand.md). **Enabled by default.** |
-| `proxy`             | [Caddy](https://caddyserver.com/) reverse proxy in front of the other services. **Enabled by default.**                               |
 | `s3`                | CORS policy for S3-compatible storage buckets.                                                                                        |
 | `installer`         | One-time installer for your app, built on [laravel-installer](https://github.com/foxws/laravel-installer). See [Installer](installer.md). |
 
@@ -79,21 +77,13 @@ To change a preset, publish it with `php artisan podman:publish production`. See
     lpod install development/app.quadlets --replace
     lpod install development/pgsql.quadlets --replace
     lpod install development/valkey.quadlets --replace
-    lpod install ondemand/my-app-ondemand.socket --replace
-    lpod install proxy/proxy.quadlets --replace
     ```
 
     Replace `my-app` with your app's name (`APP_NAME`, kebab-cased).
 
-4. **Open** your app. The first request starts it:
+4. **Open** your app at `http://127.0.0.1:8000` (`PODMAN_PORT`). The app and its services run all the time.
 
-    ```bash
-    lpod my-app open
-    ```
-
-   The app starts on its first request and stops again after 10 minutes without traffic. See [On-demand services](ondemand.md) to change that, or to keep it running with `PODMAN_ONDEMAND_ENABLED=false`.
-
-5. **Trust the proxy's local certificate** once. See [Proxy](proxy.md#trusting-the-local-certificate).
+   For a hostname with HTTPS, add the app to [Pods](https://github.com/foxws/pods) and route it through Pods' proxy, which reaches the app on its own network. Pods can also pause the queue worker while nobody visits the app, with [`podman:idle`](commands.md#podmanidle) as its idle command.
 
 For frontend work, install the Vite dev server too. Run `pnpm install` first, or it will keep crashing and restarting:
 

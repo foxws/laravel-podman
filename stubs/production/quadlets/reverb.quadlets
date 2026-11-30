@@ -2,7 +2,6 @@
 [Unit]
 Description=Laravel Reverb container
 After={{application}}.container
-StopWhenUnneeded={{ondemand}}
 
 [Container]
 Image={{application}}.build
@@ -16,7 +15,6 @@ ShmSize=128m
 Secret={{application}}-env,target=/app/.env,mode=0400,uid={{appUid}},gid={{appGid}}
 Volume={{application}}-cache.volume:/cache:rw
 Network={{application}}.network
-Network={{proxy}}.network
 ExposeHostPort=6001
 
 [Service]

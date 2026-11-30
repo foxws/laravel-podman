@@ -26,7 +26,7 @@ it('renders a preset into the base path and returns where it went', function () 
     expect($target)->toBe("{$this->basePath}/podman/production")
         ->and($rendered->preset)->toBe('production')
         ->and($rendered->quadlets)->toContain("{$target}/app.quadlets")
-        ->and($rendered->systemdUnits)->toBe(["{$target}/acme-schedule.timer"])
+        ->and($rendered->systemdUnits)->toBe([])
         ->and($rendered->runtimesPath)->toBe("{$target}/runtimes")
         ->and(File::exists("{$target}/app.quadlets"))->toBeTrue()
         ->and(File::exists("{$target}/runtimes/Containerfile"))->toBeTrue()
@@ -50,27 +50,35 @@ it('lists the units, sockets, timers and secrets it rendered', function () {
     $rendered = (new PodmanPresetGenerator)->generate('production');
 
     expect(array_map(fn ($unit) => $unit->fileName(), $rendered->units()))->toContain('acme.build', 'acme.container')
-        ->and($rendered->systemdUnitsOfType('timer'))->toBe(["{$rendered->path}/acme-schedule.timer"])
+        ->and($rendered->systemdUnitsOfType('timer'))->toBe([])
         ->and($rendered->systemdUnitsOfType('socket'))->toBe([])
         ->and(array_map(fn ($secret) => $secret->name, $rendered->secrets()))->toContain('acme-env');
 });
 
 it('keeps the names of shared templates and lists their drop-ins', function () {
-    $rendered = (new PodmanPresetGenerator)->generate('ondemand');
+    $systemd = "{$this->basePath}/containers/stubs/custom/systemd";
+    File::ensureDirectoryExists("{$systemd}/backup@{{application}}.service.d");
+    File::put("{$systemd}/backup.socket", "[Socket]\n");
+    File::put("{$systemd}/backup.service", "[Service]\n");
+    File::put("{$systemd}/backup@.timer", "[Timer]\n");
+    File::put("{$systemd}/backup@.service", "[Service]\n");
+    File::put("{$systemd}/backup@{{application}}.service.d/backup.conf", "[Service]\n");
+
+    $rendered = (new PodmanPresetGenerator)->generate('custom');
 
     expect($rendered->systemdUnits)->toEqualCanonicalizing([
-        "{$rendered->path}/acme-ondemand.socket",
-        "{$rendered->path}/acme-ondemand.service",
-        "{$rendered->path}/laravel-idle@.timer",
-        "{$rendered->path}/laravel-idle@.service",
+        "{$rendered->path}/acme-backup.socket",
+        "{$rendered->path}/acme-backup.service",
+        "{$rendered->path}/backup@.timer",
+        "{$rendered->path}/backup@.service",
     ])
         ->and($rendered->systemdTemplates())->toEqualCanonicalizing([
-            "{$rendered->path}/laravel-idle@.timer",
-            "{$rendered->path}/laravel-idle@.service",
+            "{$rendered->path}/backup@.timer",
+            "{$rendered->path}/backup@.service",
         ])
         ->and($rendered->systemdUnitsOfType('timer'))->toBe([])
-        ->and($rendered->systemdUnitsOfType('socket'))->toBe(["{$rendered->path}/acme-ondemand.socket"])
-        ->and($rendered->systemdDropIns)->toBe(["{$rendered->path}/laravel-idle@acme.service.d/idle.conf"]);
+        ->and($rendered->systemdUnitsOfType('socket'))->toBe(["{$rendered->path}/acme-backup.socket"])
+        ->and($rendered->systemdDropIns)->toBe(["{$rendered->path}/backup@acme.service.d/backup.conf"]);
 });
 
 it('renders every bundled preset into valid units', function (string $preset) {
@@ -80,4 +88,4 @@ it('renders every bundled preset into valid units', function (string $preset) {
 
     expect($contents)->not->toContain('{{')
         ->and($contents)->not->toContain('VolumeName=systemd-');
-})->with(['devcontainer', 'development', 'ondemand', 'production', 'proxy']);
+})->with(['devcontainer', 'development', 'production']);

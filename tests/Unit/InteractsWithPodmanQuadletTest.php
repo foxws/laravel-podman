@@ -12,9 +12,7 @@ it('lists the presets available in the vendor stubs directory', function () {
         'devcontainer' => 'devcontainer',
         'development' => 'development',
         'installer' => 'installer',
-        'ondemand' => 'ondemand',
         'production' => 'production',
-        'proxy' => 'proxy',
         's3' => 's3',
     ]);
 });
@@ -28,10 +26,8 @@ it('merges presets discovered in the configured stubs path with the vendor ones'
         'devcontainer' => 'devcontainer',
         'development' => 'development',
         'installer' => 'installer',
-        'ondemand' => 'ondemand',
         'php-container' => 'php-container',
         'production' => 'production',
-        'proxy' => 'proxy',
         's3' => 's3',
     ]);
 
@@ -39,45 +35,45 @@ it('merges presets discovered in the configured stubs path with the vendor ones'
 });
 
 it('returns the configured list of default presets', function () {
-    config(['podman.presets' => 'proxy,production']);
+    config(['podman.presets' => 'development,production']);
 
-    expect($this->getPodmanQuadletDefaultPresets())->toBe(['proxy', 'production']);
+    expect($this->getPodmanQuadletDefaultPresets())->toBe(['development', 'production']);
 });
 
 it('publishes a preset from the vendor stubs into the configured stubs path', function () {
     $stubsPath = sys_get_temp_dir().'/podman-stubs-'.uniqid();
     config(['podman.stubs_path' => $stubsPath]);
 
-    expect($this->publishPodmanPreset('proxy'))->toBeTrue();
+    expect($this->publishPodmanPreset('development'))->toBeTrue();
 
-    expect(File::exists("{$stubsPath}/proxy/quadlets/proxy.quadlets"))->toBeTrue()
-        ->and(File::exists("{$stubsPath}/proxy/runtimes/Caddyfile"))->toBeTrue();
+    expect(File::exists("{$stubsPath}/development/quadlets/app.quadlets"))->toBeTrue()
+        ->and(File::exists("{$stubsPath}/development/runtimes/Containerfile"))->toBeTrue();
 
     File::deleteDirectory($stubsPath);
 });
 
 it('refuses to overwrite an already-published preset without the force option', function () {
     $stubsPath = sys_get_temp_dir().'/podman-stubs-'.uniqid();
-    File::ensureDirectoryExists("{$stubsPath}/proxy");
-    File::put("{$stubsPath}/proxy/marker", 'existing');
+    File::ensureDirectoryExists("{$stubsPath}/development");
+    File::put("{$stubsPath}/development/marker", 'existing');
     config(['podman.stubs_path' => $stubsPath]);
 
-    expect($this->publishPodmanPreset('proxy'))->toBeFalse();
+    expect($this->publishPodmanPreset('development'))->toBeFalse();
 
-    expect(File::exists("{$stubsPath}/proxy/marker"))->toBeTrue();
+    expect(File::exists("{$stubsPath}/development/marker"))->toBeTrue();
 
     File::deleteDirectory($stubsPath);
 });
 
 it('overwrites an already-published preset when the force option is passed', function () {
     $stubsPath = sys_get_temp_dir().'/podman-stubs-'.uniqid();
-    File::ensureDirectoryExists("{$stubsPath}/proxy");
-    File::put("{$stubsPath}/proxy/marker", 'existing');
+    File::ensureDirectoryExists("{$stubsPath}/development");
+    File::put("{$stubsPath}/development/marker", 'existing');
     config(['podman.stubs_path' => $stubsPath]);
 
-    expect($this->publishPodmanPreset('proxy', force: true))->toBeTrue();
+    expect($this->publishPodmanPreset('development', force: true))->toBeTrue();
 
-    expect(File::exists("{$stubsPath}/proxy/quadlets/proxy.quadlets"))->toBeTrue();
+    expect(File::exists("{$stubsPath}/development/quadlets/app.quadlets"))->toBeTrue();
 
     File::deleteDirectory($stubsPath);
 });
@@ -86,23 +82,23 @@ it('publishes multiple presets, returning no failures on success', function () {
     $stubsPath = sys_get_temp_dir().'/podman-stubs-'.uniqid();
     config(['podman.stubs_path' => $stubsPath]);
 
-    expect($this->publishPodmanPresets(['production', 'proxy']))->toBe([]);
+    expect($this->publishPodmanPresets(['production', 'development']))->toBe([]);
 
     expect(File::isDirectory("{$stubsPath}/production"))->toBeTrue()
-        ->and(File::isDirectory("{$stubsPath}/proxy"))->toBeTrue();
+        ->and(File::isDirectory("{$stubsPath}/development"))->toBeTrue();
 
     File::deleteDirectory($stubsPath);
 });
 
 it('reports the presets that failed to publish while continuing with the rest', function () {
     $stubsPath = sys_get_temp_dir().'/podman-stubs-'.uniqid();
-    File::ensureDirectoryExists("{$stubsPath}/proxy");
-    File::put("{$stubsPath}/proxy/marker", 'existing');
+    File::ensureDirectoryExists("{$stubsPath}/development");
+    File::put("{$stubsPath}/development/marker", 'existing');
     config(['podman.stubs_path' => $stubsPath]);
 
-    expect($this->publishPodmanPresets(['proxy', 'production']))->toBe(['proxy']);
+    expect($this->publishPodmanPresets(['development', 'production']))->toBe(['development']);
 
-    expect(File::exists("{$stubsPath}/proxy/marker"))->toBeTrue()
+    expect(File::exists("{$stubsPath}/development/marker"))->toBeTrue()
         ->and(File::isDirectory("{$stubsPath}/production"))->toBeTrue();
 
     File::deleteDirectory($stubsPath);

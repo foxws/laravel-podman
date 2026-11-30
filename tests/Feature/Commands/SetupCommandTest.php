@@ -14,27 +14,27 @@ afterEach(function () {
 });
 
 it('generates the default presets', function () {
-    config(['podman.presets' => 'production,proxy']);
+    config(['podman.presets' => 'production,development']);
 
     $this->artisan('podman:setup')
         ->expectsOutputToContain("Preset production generated to {$this->publishPath}/production")
-        ->expectsOutputToContain("Preset proxy generated to {$this->publishPath}/proxy")
-        ->expectsOutputToContain('Setup complete. Generated: production, proxy')
+        ->expectsOutputToContain("Preset development generated to {$this->publishPath}/development")
+        ->expectsOutputToContain('Setup complete. Generated: production, development')
         ->assertExitCode(0);
 
     expect(File::exists("{$this->publishPath}/production/app.quadlets"))->toBeTrue()
-        ->and(File::exists("{$this->publishPath}/proxy/proxy.quadlets"))->toBeTrue();
+        ->and(File::exists("{$this->publishPath}/development/app.quadlets"))->toBeTrue();
 });
 
 it('accepts the preset option, overriding the default presets', function () {
-    config(['podman.presets' => 'production,proxy']);
+    config(['podman.presets' => 'production,development']);
 
-    $this->artisan('podman:setup', ['--preset' => ['proxy']])
-        ->expectsOutputToContain('Setup complete. Generated: proxy')
+    $this->artisan('podman:setup', ['--preset' => ['development']])
+        ->expectsOutputToContain('Setup complete. Generated: development')
         ->assertExitCode(0);
 
     expect(File::exists("{$this->publishPath}/production"))->toBeFalse()
-        ->and(File::exists("{$this->publishPath}/proxy/proxy.quadlets"))->toBeTrue();
+        ->and(File::exists("{$this->publishPath}/development/app.quadlets"))->toBeTrue();
 });
 
 it('reports an error and stops when no default presets are configured and none are given', function () {
@@ -46,11 +46,11 @@ it('reports an error and stops when no default presets are configured and none a
 });
 
 it('refuses to run when podman is disabled', function () {
-    config(['podman.enabled' => false, 'podman.presets' => 'proxy']);
+    config(['podman.enabled' => false, 'podman.presets' => 'development']);
 
     $this->artisan('podman:setup')
         ->expectsOutputToContain('Podman is disabled.')
         ->assertExitCode(1);
 
-    expect(File::isDirectory("{$this->publishPath}/proxy"))->toBeFalse();
+    expect(File::isDirectory("{$this->publishPath}/development"))->toBeFalse();
 });

@@ -1,7 +1,6 @@
 # FileName={{application}}-typesense
 [Unit]
 Description=Typesense container
-StopWhenUnneeded={{ondemand}}
 
 [Container]
 Image=docker.io/typesense/typesense:30.2

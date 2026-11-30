@@ -17,7 +17,7 @@ class IdleCommand extends Command
         {--services= : Comma-separated checks to run, e.g. "queue,database" (default: every check the app uses)}
     ';
 
-    public $description = 'Exit successfully when the app has no work in progress, so the idle check can stop its workers while it sleeps.';
+    public $description = 'Exit successfully when the app has no work in progress, so suspend can pause its workers while it is quiet.';
 
     public function handle(PodmanIdle $idle): int
     {

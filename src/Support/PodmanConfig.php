@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Foxws\Podman\Support;
 
 use Foxws\Podman\Exceptions\InvalidAppUrlException;
-use Foxws\Podman\Exceptions\QuadletRenderException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
@@ -31,25 +30,6 @@ class PodmanConfig
     public function subdomain(string $name): string
     {
         return "{$name}.{$this->domain()}";
-    }
-
-    /**
-     * @deprecated 6.3 The proxy's name is the "{{proxy}}" substitution now;
-     *             read it from PodmanSubstitutions::all().
-     */
-    public function proxy(): string
-    {
-        return Str::kebab(Config::string('podman.proxy_prefix', 'proxy'));
-    }
-
-    /**
-     * The proxy's certificate option: "local_certs" (Caddy's own CA) for
-     * local development, nothing elsewhere so Caddy gets publicly trusted
-     * certificates (Let's Encrypt).
-     */
-    public function proxyCerts(): string
-    {
-        return Config::string('app.env') === 'local' ? 'local_certs' : '';
     }
 
     public function prefix(): string
@@ -148,79 +128,20 @@ class PodmanConfig
         return Config::boolean('podman.selinux_volume_mapping');
     }
 
-    public function isOnDemandEnabled(): bool
-    {
-        return Config::boolean('podman.ondemand.enabled');
-    }
-
     /**
-     * Whether on-demand services are enabled, as a systemd boolean for
-     * directives like "StopWhenUnneeded=".
+     * The host port the app container is published on, on 127.0.0.1, for
+     * reaching it without a proxy ("{{appPort}}").
      */
-    public function onDemand(): string
+    public function port(): int
     {
-        return $this->isOnDemandEnabled() ? 'yes' : 'no';
+        return (int) Config::get('podman.port', 8000);
     }
 
     /**
-     * The systemd "ListenStream=" value the on-demand socket listens on,
-     * e.g. "8000" or "0.0.0.0:8000".
-     */
-    public function onDemandListen(): string
-    {
-        return (string) Config::get('podman.ondemand.listen');
-    }
-
-    public function onDemandListenPort(): string
-    {
-        return Str::afterLast($this->onDemandListen(), ':');
-    }
-
-    /**
-     * The loopback port the app is published on, for the socket proxy to
-     * forward to.
-     */
-    public function onDemandPort(): int
-    {
-        return (int) Config::get('podman.ondemand.port');
-    }
-
-    public function onDemandIdleTimeout(): string
-    {
-        return (string) Config::get('podman.ondemand.idle_timeout');
-    }
-
-    /**
-     * The workers the idle check stops, by service name without the prefix,
-     * e.g. ["queue", "horizon"]. They're rendered into a shell loop, so only
-     * plain unit names are accepted.
-     *
-     * @return array<int, string>
-     */
-    public function onDemandIdleWorkers(): array
-    {
-        $workers = $this->parseNameList(Config::get('podman.ondemand.idle_workers', 'queue,horizon'));
-
-        foreach ($workers as $worker) {
-            if (! preg_match('/^[A-Za-z0-9_-]+$/', $worker)) {
-                throw QuadletRenderException::invalidIdleWorker($worker);
-            }
-        }
-
-        return $workers;
-    }
-
-    /**
-     * Where the "proxy" preset sends app traffic: straight to the app
-     * container, or to the on-demand socket on the host so a request can
-     * start the app.
+     * Where a proxy reaches the app container on the app's network.
      */
     public function appUpstream(): string
     {
-        if ($this->isOnDemandEnabled()) {
-            return "host.containers.internal:{$this->onDemandListenPort()}";
-        }
-
         return $this->serviceUpstream(null, 8000);
     }
 

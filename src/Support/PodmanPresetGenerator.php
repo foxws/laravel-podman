@@ -88,8 +88,8 @@ class PodmanPresetGenerator
 
     /**
      * The name a plain systemd unit is rendered under: the app's prefix in
-     * front, as in "my-app-ondemand.socket". Templates, such as
-     * "laravel-idle@.service", are shared by every app on the host and keep
+     * front, as in "my-app-backup.timer". Templates, such as
+     * "backup@.service", are shared by every app on the host and keep
      * their name.
      */
     public function systemdUnitName(string $fileName): string

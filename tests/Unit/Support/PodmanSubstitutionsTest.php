@@ -45,16 +45,6 @@ it('lets a custom value override a built-in placeholder', function () {
     expect($this->substitutions->apply('{{application}}', 'production'))->toBe('overridden');
 });
 
-it('names the proxy "proxy" unless a substitution renames it', function () {
-    config(['podman.substitutions' => []]);
-
-    expect($this->substitutions->apply('{{proxy}}', 'proxy'))->toBe('proxy');
-
-    config(['podman.substitutions' => ['proxy' => 'edge']]);
-
-    expect($this->substitutions->apply('{{proxy}}', 'proxy'))->toBe('edge');
-});
-
 it('points viteUpstream at the development preset unless a substitution overrides it', function () {
     expect($this->substitutions->apply('{{viteUpstream}}', 'development'))->toBe('systemd-acme-vite:5173');
 
@@ -64,11 +54,11 @@ it('points viteUpstream at the development preset unless a substitution override
 });
 
 it('renders the container prefix, systemd- by default', function () {
-    expect($this->substitutions->apply('{{containerPrefix}}{{application}}', 'ondemand'))->toBe('systemd-acme');
+    expect($this->substitutions->apply('{{containerPrefix}}{{application}}', 'production'))->toBe('systemd-acme');
 
     config(['podman.container_prefix' => 'box-']);
 
-    expect($this->substitutions->apply('{{containerPrefix}}{{application}}', 'ondemand'))->toBe('box-acme');
+    expect($this->substitutions->apply('{{containerPrefix}}{{application}}', 'production'))->toBe('box-acme');
 });
 
 it('points the built-in upstreams at the presets\' services', function () {
@@ -79,22 +69,10 @@ it('points the built-in upstreams at the presets\' services', function () {
         ->toHaveKey('{{mailUpstream}}', 'systemd-acme-mailpit:8025');
 });
 
-it('still reads the proxy name from a legacy proxy_prefix', function () {
-    config(['podman.substitutions' => [], 'podman.proxy_prefix' => 'Edge Proxy']);
+it('renders the app port and the app container as its upstream', function () {
+    config(['podman.port' => 8010]);
 
-    expect($this->substitutions->apply('{{proxy}}', 'proxy'))->toBe('edge-proxy');
-
-    config(['podman.substitutions' => ['proxy' => 'gateway']]);
-
-    expect($this->substitutions->apply('{{proxy}}', 'proxy'))->toBe('gateway');
-});
-
-it('uses Caddy\'s local certificates only in the local environment', function () {
-    config(['app.env' => 'local']);
-
-    expect($this->substitutions->apply('{{proxyCerts}}', 'proxy'))->toBe('local_certs');
-
-    config(['app.env' => 'production']);
-
-    expect($this->substitutions->apply('{{proxyCerts}}', 'proxy'))->toBe('');
+    expect($this->substitutions->all('production'))
+        ->toHaveKey('{{appPort}}', '8010')
+        ->toHaveKey('{{appUpstream}}', 'systemd-acme:8000');
 });

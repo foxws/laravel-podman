@@ -37,8 +37,6 @@ return [
         // 'devcontainer',
         // 'production',
         'development',
-        'ondemand',
-        'proxy',
     ]),
 
     /*
@@ -104,7 +102,7 @@ return [
     | "quadlets/" directory of ".quadlets" files and a "runtimes/" directory
     | of container build files) are looked up before falling back to the
     | vendor-provided ones. The fallback happens per preset, not as a whole
-    | directory swap — customizing one preset (e.g. "containers/stubs/proxy")
+    | directory swap — customizing one preset (e.g. "containers/stubs/production")
     | doesn't require copying every other preset too.
     |
     */
@@ -149,8 +147,8 @@ return [
     |
     | The host path baked into the "{{configPath}}" placeholder, for services
     | that read their configuration from a host directory outside the project
-    | itself (for example a proxy Containerfile mounting "{{configPath}}/
-    | {{application}}" as "/etc/caddy"). Defaults to "working_path".
+    | itself (for example a Containerfile mounting "{{configPath}}/
+    | {{application}}" as its config). Defaults to "working_path".
     |
     */
 
@@ -168,12 +166,9 @@ return [
     | file. The braces are optional, and values may use the built-in
     | placeholders, e.g. 'searchUpstream' => '{{containerPrefix}}{{application}}-typesense:8108'.
     |
-    | "proxy" names the "proxy" preset's service, network and volumes.
-    |
     */
 
     'substitutions' => [
-        'proxy' => env('PODMAN_PROXY_PREFIX', 'proxy'),
         // 'apiEndpoint' => env('API_ENDPOINT'),
     ],
 
@@ -235,47 +230,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | On-demand Services
+    | App Port
     |--------------------------------------------------------------------------
     |
-    | When enabled, the app starts on its first request and stops again
-    | once it has been idle for "idle_timeout" (scale-to-zero). A systemd socket listens on
-    | "listen" and hands connections to systemd-socket-proxyd, which starts
-    | the app and forwards to it on "127.0.0.1:{port}". Point your reverse
-    | proxy (the "proxy" preset, or an external one such as a NAS) at the
-    | "listen" address.
-    |
-    | The database, cache and other services sleep too, once the app is
-    | idle and no jobs are left. A sleeping stack skips scheduled tasks, and
-    | the first request after idling waits for every service to start.
-    |
-    | The idle check stops the "idle_workers" (e.g. "queue" for the
-    | "{prefix}-queue" container) once they have no work left, so their
-    | database and cache can sleep too. It comes with the on-demand socket.
+    | The port the app container is published on, on 127.0.0.1 only
+    | ("{{appPort}}"), to reach it without a proxy, such as over an SSH
+    | tunnel. A proxy such as Pods' reaches it on the app's own network
+    | instead. Give each app on a host its own port.
     |
     */
 
-    'ondemand' => [
-        'enabled' => env('PODMAN_ONDEMAND_ENABLED', true),
-
-        'listen' => env('PODMAN_ONDEMAND_LISTEN', '8000'),
-
-        'port' => env('PODMAN_ONDEMAND_PORT', 18000),
-
-        'idle_timeout' => env('PODMAN_ONDEMAND_IDLE_TIMEOUT', '10min'),
-
-        'idle_workers' => env('PODMAN_ONDEMAND_IDLE_WORKERS', 'queue,horizon'),
-    ],
+    'port' => env('PODMAN_PORT', 8000),
 
     /*
     |--------------------------------------------------------------------------
     | Idle Checks
     |--------------------------------------------------------------------------
     |
-    | While the app sleeps, the idle check stops its queue workers once
-    | "podman:idle" finds no work in progress. It runs every check below
-    | for something the app uses, going by its config (QUEUE_CONNECTION,
-    | DB_CONNECTION, SCOUT_DRIVER). Add or remove checks here.
+    | "podman:idle" exits 0 once the app has no work in progress, so it can
+    | serve as the idle command of Pods' suspend ("suspend.idle_command" in
+    | pods.yml), which pauses the queue workers while the app is quiet. It
+    | runs every check below for something the app uses, going by its
+    | config (QUEUE_CONNECTION, DB_CONNECTION, SCOUT_DRIVER). Add or remove
+    | checks here.
     | To configure a check, register the checks from a service provider
     | with "app(PodmanIdle::class)->checks([...])", which replaces this list.
     |

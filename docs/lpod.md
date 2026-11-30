@@ -100,14 +100,13 @@ Quadlet names the container `systemd-SERVICE` (e.g. `systemd-my-app`). `lpod` ad
 | `lpod app bin TOOL`   | Run `./vendor/bin/TOOL`                             |
 | `lpod app run CMD`    | Run an arbitrary command in the container           |
 | `lpod app open`       | Open the app URL in the browser                     |
-| `lpod proxy export-cert [PATH]` | Export the proxy's local CA certificate (default `~/proxy.crt`) |
 
 ### Quadlet management
 
 | Command                                | Description                                     |
 | ----------------------------------------- | -------------------------------------------------- |
 | `lpod install PRESET/SERVICE.quadlets` | Install a rendered Quadlet                       |
-| `lpod install PRESET/UNIT.socket`      | Install and enable a rendered socket or timer (see [On-demand services](ondemand.md)) |
+| `lpod install PRESET/UNIT.timer`       | Install and enable a rendered timer of a custom preset |
 | `lpod remove NAME`                     | Remove an installed Quadlet, socket or timer      |
 | `lpod uninstall APPLICATION`           | Remove an application and all of its Quadlets     |
 | `lpod list`                            | List installed Quadlets                           |
@@ -118,14 +117,6 @@ Quadlet names the container `systemd-SERVICE` (e.g. `systemd-my-app`). `lpod` ad
 All of these except `reload` accept the same flags as `podman quadlet` (`--replace`, `--application`, `--force`, `--ignore`, ...).
 
 > **Warning:** `remove` and `uninstall` also delete the service's volumes. See [Backing up volumes](commands.md#backing-up-volumes).
-
-### On-demand idle check
-
-| Command | Description |
-| --- | --- |
-| `lpod idle APP` | Run the app's [idle check](ondemand.md#the-idle-check) once, and show what it did |
-
-The idle check comes with the on-demand socket, so `lpod install ondemand/my-app-ondemand.socket` turns it on. From lpod v3.1.0, that also installs the shared `laravel-idle@` template and the app's drop-in. From lpod v3.0.0, `lpod idle disable` only turns off the `lpod-idle@` timer of older releases, and `lpod idle enable` only prints how to install the socket.
 
 ### Xdebug
 

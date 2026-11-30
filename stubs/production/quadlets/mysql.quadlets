@@ -1,7 +1,6 @@
 # FileName={{application}}-mysql
 [Unit]
 Description=MySQL container
-StopWhenUnneeded={{ondemand}}
 
 [Container]
 Image=docker.io/library/mysql:26

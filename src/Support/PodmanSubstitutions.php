@@ -6,7 +6,6 @@ namespace Foxws\Podman\Support;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Str;
 
 /**
  * Builds the "{{placeholder}}" => value map rendered into every template:
@@ -17,7 +16,6 @@ class PodmanSubstitutions
     public function __construct(
         protected PodmanQuadletPath $path = new PodmanQuadletPath,
         protected PodmanConfig $config = new PodmanConfig,
-        protected PodmanScheduleCalendar $scheduleCalendar = new PodmanScheduleCalendar,
     ) {}
 
     /**
@@ -41,16 +39,6 @@ class PodmanSubstitutions
     }
 
     /**
-     * The proxy's name from the "proxy_prefix" key that published configs
-     * from before 6.3 still have, or "proxy". A "proxy" substitution
-     * overrides it.
-     */
-    protected function legacyProxyName(): string
-    {
-        return Str::kebab(Config::string('podman.proxy_prefix', 'proxy'));
-    }
-
-    /**
      * @return array<string, string>
      */
     public function builtIn(string $preset): array
@@ -62,11 +50,10 @@ class PodmanSubstitutions
             '{{appHost}}' => $this->config->domain(),
             '{{appUid}}' => (string) $this->config->uid(),
             '{{appGid}}' => (string) $this->config->gid(),
+            '{{appPort}}' => (string) $this->config->port(),
             '{{systemctl}}' => $this->config->systemctl(),
             '{{application}}' => $this->config->prefix(),
             '{{containerPrefix}}' => $this->config->containerPrefix(),
-            '{{proxy}}' => $this->legacyProxyName(),
-            '{{proxyCerts}}' => $this->config->proxyCerts(),
             '{{workingPath}}' => $this->path->workingPath(),
             '{{configPath}}' => $this->path->configPath(),
             '{{runtimePath}}' => $this->path->workingPresetRuntimePath($preset),
@@ -81,12 +68,6 @@ class PodmanSubstitutions
             '{{s3Upstream}}' => $this->config->serviceUpstream('rustfs', 9000),
             '{{s3ConsoleUpstream}}' => $this->config->serviceUpstream('rustfs', 9001),
             '{{mailUpstream}}' => $this->config->serviceUpstream('mailpit', 8025),
-            '{{ondemand}}' => $this->config->onDemand(),
-            '{{ondemandListen}}' => $this->config->onDemandListen(),
-            '{{ondemandPort}}' => (string) $this->config->onDemandPort(),
-            '{{ondemandIdleTimeout}}' => $this->config->onDemandIdleTimeout(),
-            '{{ondemandIdleWorkers}}' => implode(' ', $this->config->onDemandIdleWorkers()),
-            '{{scheduleCalendar}}' => $this->scheduleCalendar->render(),
         ];
     }
 }

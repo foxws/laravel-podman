@@ -7,7 +7,7 @@
 
 Run your Laravel app and its services as [Podman Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) containers, managed by systemd on your own Linux machine or server.
 
-The package renders ready-to-use presets from your app's config: the app on Octane and FrankenPHP, a database, cache, queue worker, search, object storage, a mail catcher and a Caddy proxy. You install them with one command each. There's no all-in-one runtime and no lock-in: the output is plain Quadlet files you can read, change or replace.
+The package renders ready-to-use presets from your app's config: the app on Octane and FrankenPHP, a database, cache, queue worker, search, object storage and a mail catcher. You install them with one command each. There's no all-in-one runtime and no lock-in: the output is plain Quadlet files you can read, change or replace.
 
 > [!IMPORTANT]
 > [foxws/pods](https://github.com/foxws/pods) is considered the replacement for this package, and the focus is moving there. Pods is a self-hosted web UI for Podman Quadlet: it installs applications from Git as plain Quadlet files and manages them on one or more hosts over SSH, without a package in your app. [lpod](https://github.com/foxws/lpod) works best together with Pods.
@@ -21,7 +21,6 @@ Upgrading from an earlier major version? See [UPGRADING.md](UPGRADING.md).
 - **`development`**: your working copy mounted live, Octane with file watching, Xdebug (off until you turn it on), and an optional Vite dev server.
 - **`production`**: a FrankenPHP and Octane image with your code baked in, Inertia SSR, and the queue worker and scheduler running independently of the app.
 - **`devcontainer`**: a [Dev Containers](https://containers.dev/) image for VS Code and JetBrains, with an optional AI variant (Claude Code, Codex, Laravel LSP).
-- **`proxy`**: [Caddy](https://caddyserver.com/) in front of everything, with HTTPS (local certificates in development, Let's Encrypt in production) and subdomains for Vite, Reverb, S3 and Mailpit.
 
 **Services included, one per category**
 
@@ -35,17 +34,16 @@ Upgrading from an earlier major version? See [UPGRADING.md](UPGRADING.md).
 | Mail catcher | Mailpit |
 | Also | Scheduler, Reverb, Inertia SSR |
 
-**Scale to zero**
+**Pauses background work when quiet, with Pods**
 
-- The app starts on its first request and stops after 10 minutes without traffic ([on-demand services](https://foxws.nl/laravel-podman/ondemand)). Change the timeout with `PODMAN_ONDEMAND_IDLE_TIMEOUT`, e.g. `5min`, `30min` or `2h`.
-- The database, cache and other services sleep too, once no jobs are left.
-- Works behind the bundled proxy or your own, such as a NAS or Nginx on another machine.
-- Set `PODMAN_ONDEMAND_ENABLED=false` to keep everything running all the time.
+- [Pods](https://github.com/foxws/pods) pauses the queue worker or Horizon while nobody visits the app ("suspend"), and a visit through its proxy wakes them.
+- `php artisan podman:idle` is the idle command for that: it keeps the workers running while jobs, Horizon's supervisors or the database still have work. See [`podman:idle`](https://foxws.nl/laravel-podman/commands#podmanidle).
+- The app, database and other services run all the time.
 
 **Native to your system**
 
-- Plain systemd units that work rootless or system-wide. Services restart on failure. The proxy, the app's socket and the production workers start at boot.
-- Database, cache and proxy images are pinned to a major version, and every container is set up for `podman auto-update`.
+- Plain systemd units that work rootless or system-wide. Services restart on failure. The app and the production workers start at boot.
+- Database and cache images are pinned to a major version, and every container is set up for `podman auto-update`.
 - Production secrets, like your `.env`, are stored as Podman secrets instead of files.
 - SELinux-aware volume mounts, which you can turn off on hosts without SELinux.
 
@@ -90,7 +88,7 @@ If you run production in these containers, install it as a regular dependency, n
 
 ## Quick start
 
-1. **Render** the default presets (`development`, `ondemand` and `proxy`):
+1. **Render** the default preset (`development`):
 
     ```bash
     php artisan podman:setup
@@ -108,17 +106,9 @@ If you run production in these containers, install it as a regular dependency, n
     lpod install development/app.quadlets --replace
     lpod install development/pgsql.quadlets --replace
     lpod install development/valkey.quadlets --replace
-    lpod install ondemand/my-app-ondemand.socket --replace
-    lpod install proxy/proxy.quadlets --replace
     ```
 
-4. **Open** your app. The first request starts it:
-
-    ```bash
-    lpod my-app open
-    ```
-
-5. **Trust the proxy's local certificate** once. See [Proxy](https://foxws.nl/laravel-podman/proxy#trusting-the-local-certificate).
+4. **Open** your app at `http://127.0.0.1:8000` (`PODMAN_PORT`). For a hostname with HTTPS, add the app to [Pods](https://github.com/foxws/pods) and route it through Pods' proxy, which reaches the app on its own network.
 
 For frontend work, run `pnpm install` and add the Vite dev server:
 
@@ -137,7 +127,7 @@ For `production`, also set the secrets it expects, such as your `.env` and the d
 | `podman:publish PRESET` | Copy a preset into your project to customize it |
 | `podman:generate PRESET` | Render a single preset |
 | `podman:s3-setup` | Create S3 buckets and apply a CORS policy (needs `aws/aws-sdk-php`) |
-| `podman:idle` | Succeed when the app has no work in progress, for stopping idle queue workers |
+| `podman:idle` | Succeed when the app has no work in progress, as the idle command of Pods' suspend |
 
 Everything else, like installing, starting, removing and setting secrets, is done with [`lpod`](https://foxws.nl/laravel-podman/lpod):
 
@@ -155,7 +145,7 @@ lpod my-app shell
 The full documentation is at [foxws.nl/laravel-podman](https://foxws.nl/laravel-podman/commands):
 
 - **Getting started:** [Commands](https://foxws.nl/laravel-podman/commands), [`lpod` CLI](https://foxws.nl/laravel-podman/lpod)
-- **Configuration:** [Customizing](https://foxws.nl/laravel-podman/customizing), [Devcontainer](https://foxws.nl/laravel-podman/devcontainer), [Proxy](https://foxws.nl/laravel-podman/proxy), [S3 Buckets](https://foxws.nl/laravel-podman/s3), [On-demand services](https://foxws.nl/laravel-podman/ondemand), [Installer](https://foxws.nl/laravel-podman/installer)
+- **Configuration:** [Customizing](https://foxws.nl/laravel-podman/customizing), [Devcontainer](https://foxws.nl/laravel-podman/devcontainer), [S3 Buckets](https://foxws.nl/laravel-podman/s3), [Installer](https://foxws.nl/laravel-podman/installer)
 - **Advanced:** [Setting up without PHP](https://foxws.nl/laravel-podman/host-setup), [CI: Building a Container Image](https://foxws.nl/laravel-podman/ci-build)
 - **Reference:** [Comparison with Sail, Herd and others](https://foxws.nl/laravel-podman/comparison)
 

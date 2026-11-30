@@ -1,7 +1,6 @@
 # FileName={{application}}-rustfs
 [Unit]
 Description=RustFS container
-StopWhenUnneeded={{ondemand}}
 
 [Container]
 Image=docker.io/rustfs/rustfs:latest
@@ -19,7 +18,6 @@ Secret={{application}}-rustfs-secret-key,type=env,target=RUSTFS_SECRET_KEY
 Volume={{application}}-rustfs-data.volume:/data:rw,Z,U
 Volume={{application}}-rustfs-logs.volume:/logs:rw,Z,U
 Network={{application}}.network
-Network={{proxy}}.network
 ExposeHostPort=9000
 ExposeHostPort=9001
 Notify=healthy

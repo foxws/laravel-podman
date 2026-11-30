@@ -75,9 +75,9 @@ class PodmanQuadletPath
     }
 
     /**
-     * A preset's plain systemd units (the on-demand socket and its proxy
-     * service, timers), rendered next to its ".quadlets" files. Quadlet has
-     * no unit type for these.
+     * A preset's plain systemd units, such as timers, rendered next to its
+     * ".quadlets" files. Quadlet has no unit type for these. A custom preset
+     * can add them under "systemd/".
      */
     public function presetSystemdPath(string $preset): string
     {

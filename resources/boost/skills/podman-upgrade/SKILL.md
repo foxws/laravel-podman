@@ -1,6 +1,6 @@
 ---
 name: podman-upgrade
-description: Upgrade foxws/laravel-podman between major and minor versions (v3 through 8.0), including published presets in containers/stubs, volumes, and the removal of on-demand and the proxy preset in 8.0. Use when upgrading the package, or when published presets or installed units look older than the installed version.
+description: Upgrade foxws/laravel-podman between major and minor versions (v3 through 8.0), including published presets in containers/stubs, volumes, and moving off the presets in 8.0, which keeps only podman:idle and the Caddy helpers. Use when upgrading the package, or when published presets or installed units look older than the installed version.
 ---
 
 # Upgrading laravel-podman
@@ -13,21 +13,13 @@ The human guide is [UPGRADING.md](https://github.com/foxws/laravel-podman/blob/m
 
 ## From 7 to 8
 
-On-demand, the `proxy` preset and the scheduler timer are removed; the app and its services run all the time, and Pods 2.0's suspend pauses the workers when quiet, with `podman:idle` as its idle command.
+8.0 keeps only `php artisan podman:idle` (with its checks and the `idle` config) and the Caddy helpers (`PodmanCaddySites`, `PodmanCaddyRoutes`). The presets, `podman:setup`/`publish`/`generate`/`s3-setup`, on-demand, the proxy preset, the FrankenPHP and devcontainer image builds, and every other config key are removed. The app's Quadlets live in its own repository as plain files, installed by Pods 2.0 from Git.
 
-1. Published `config/podman.php`: remove the `ondemand` block, `ondemand` and `proxy` from `presets`, and the `proxy` substitution; add `'port' => env('PODMAN_PORT', 8000),`.
-2. Published presets: delete `containers/stubs/ondemand`, `containers/stubs/proxy` and `containers/stubs/production/systemd`. In every `.quadlets` file, remove `StopWhenUnneeded={{ondemand}}` and `Network={{proxy}}.network`, and replace `{{ondemandPort}}` with `{{appPort}}`. In `production`, take `quadlets/schedule.quadlets` from the vendor (`schedule:work`, `PartOf=` the app, `Restart=always`) and change `-schedule.timer` to `-schedule.container` on the app's `Wants=` line.
-3. Run `php artisan podman:generate production` (or `development`), then hand the user these commands (don't run them yourself unless asked; `lpod remove` is destructive):
-
-```bash
-lpod install production/app.quadlets --replace
-lpod install production/schedule.quadlets --replace
-lpod remove my-app-ondemand.socket
-lpod remove my-app-schedule.timer
-```
-
-4. The `proxy` preset's container: only after the user has moved the app's hostnames to Pods' proxy, and with their confirmation, since `lpod remove` deletes its volumes and certificates.
-5. For pausing the workers, suggest a `suspend` block in the app's `pods.yml` with `idle_command: {container: my-app-queue, command: php -d variables_order=EGPCS /app/artisan podman:idle}`.
+1. Help the user move the Quadlets 7.x rendered (`podman/production`, `podman/development`) into the repository, such as `containers/quadlets/production`, one file per unit (named by `# FileName=`). Remove `StopWhenUnneeded=` and the proxy's `Network=`; replace the on-demand `PublishPort=` with a port of their choice, or drop it; run the production scheduler with `schedule:work` and `Restart=always`, from the app's `Wants=`, instead of its timer; replace absolute home paths with `%h`. For production, suggest an image built in CI with `Image=` instead of a `.build`. Pods' own `containers/quadlets` (github.com/foxws/pods) shows both.
+2. Suggest a `pods.yml` next to them, with `suspend: {containers: [my-app-queue], after: 15min, idle_command: {container: my-app-queue, command: php -d variables_order=EGPCS /app/artisan podman:idle}}`.
+3. A published `config/podman.php` keeps only its `idle` block.
+4. Old on-demand units on a host (`my-app-ondemand.socket` and `.service`, the `laravel-idle@` templates): Pods 2.0 takes an app off on-demand itself. Don't remove units yourself; hand the user the commands and ask first.
+5. `podman:s3-setup` is gone: buckets are created with the storage's own tools or an app command run as a Pods install step.
 
 ## From 6.5 to 6.6
 

@@ -3,8 +3,8 @@ title: Introduction
 metadata:
   role: Containers
   group: deploy
-  eyebrow: "Containers · Podman Quadlet · systemd"
-  desc: "Turn your Laravel app's config into Podman Quadlet containers systemd can manage."
+  eyebrow: "Containers · Podman Quadlet · Pods"
+  desc: "The parts of running a Laravel app in Podman containers that must live in the app: an idle check, and Caddy helpers."
   requires: "PHP ^8.5"
   laravel: "13.x"
   runtime: "Podman (Quadlet)"
@@ -13,15 +13,16 @@ metadata:
 
 # Introduction
 
-This package turns your Laravel app's config into [Podman Quadlet](https://docs.podman.io/en/latest/markdown/podman-quadlet.1.html) units. [systemd runs them](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) as containers on your host. Every bundled part can be swapped for your own, like Nginx instead of Caddy or MySQL instead of Postgres.
+This package holds the parts of running a Laravel app in [Podman Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) containers that must live in the app itself:
 
-> [!IMPORTANT]
-> [foxws/pods](https://github.com/foxws/pods) is considered the replacement for this package, and the focus is moving there. Pods is a self-hosted web UI for Podman Quadlet: it installs applications from Git as plain Quadlet files and manages them on one or more hosts over SSH, without a package in your app. [lpod](https://github.com/foxws/lpod) works best together with Pods.
+- **[`php artisan podman:idle`](commands.md#podmanidle)** tells whether the app still has work in progress: queued, running or delayed jobs, Horizon's supervisors, the database, and Scout. [Pods](https://github.com/foxws/pods) runs it as the idle command of suspend, which pauses the queue worker or Horizon while nobody visits the app.
+- **[Caddy helpers](caddy.md)** let the app's own FrankenPHP Caddy serve Reverb, Mailpit and S3 under the app's hostnames, or under paths of its domain.
+
+Your app's Quadlets live in its own repository, as plain files, like a `docker-compose.yml`. [Pods](https://github.com/foxws/pods) installs them from Git and manages them on one or more hosts. Up to 7.x, this package rendered them from presets; see [UPGRADING.md](https://github.com/foxws/laravel-podman/blob/main/UPGRADING.md) for moving on.
 
 ## Requirements
 
-- **Linux with systemd**, rootless or system-wide. macOS, Windows and WSL are not supported.
-- **Podman** with the `quadlet` CLI plugin. Check with `podman quadlet --help`.
+- PHP 8.5 and Laravel 13.
 
 ## Installation
 
@@ -29,90 +30,29 @@ This package turns your Laravel app's config into [Podman Quadlet](https://docs.
 composer require foxws/laravel-podman
 ```
 
+Install it as a regular dependency, not with `--dev`: Pods runs `podman:idle` inside your production containers, which are built without dev dependencies.
+
+To change the checks, publish the config:
+
 ```bash
 php artisan vendor:publish --tag="podman-config"
 ```
 
-If you run production in these containers, install it as a regular dependency, not with `--dev`. The idle check runs `php artisan podman:idle` inside them, and production images are built without dev dependencies. If you only use it for development and deploy elsewhere, `--dev` is preferred. Where it is installed but shouldn't touch services, set `PODMAN_ENABLED=false`: `podman:generate`, `podman:setup`, `podman:publish` and `podman:s3-setup` then refuse to run. See [Customizing](customizing.md) for all config keys.
+## Using it with Pods
 
-> [!TIP]
-> Let your AI agent do the hard parts. This package ships [Laravel Boost](https://laravel.com/docs/boost) skills (`podman-lpod`, `podman-presets`, `podman-s3` and `podman-upgrade`) that teach your agent how to install, configure and use Laravel Podman. Install Boost and select the skills when prompted:
->
-> ```bash
-> composer require laravel/boost --dev
-> php artisan boost:install
-> ```
->
-> Already using Boost? Run `php artisan boost:update --discover` to pick up the skills. Then just ask, for example: *"Switch the database to PostgreSQL and create an S3 bucket with a CORS policy."*
+Add a `suspend` block to your app's `pods.yml`, with the queue worker or Horizon as the containers to pause and `podman:idle` as the idle command:
 
-## Presets
-
-| Preset              | What it is                                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `development`       | App and services, with your working copy mounted for local editing, built on a prebuilt [FrankenPHP image](runtime.md). **Enabled by default.** |
-| `production`        | [FrankenPHP](https://frankenphp.dev/) and [Octane](https://laravel.com/docs/octane) image with the app code baked in, for servers, built on a prebuilt [FrankenPHP image](runtime.md). Commented out by default. |
-| `devcontainer`      | [Dev Containers](https://containers.dev/) image for VS Code/JetBrains. See [Devcontainer](devcontainer.md). Commented out by default. |
-| `s3`                | CORS policy for S3-compatible storage buckets.                                                                                        |
-| `installer`         | One-time installer for your app, built on [laravel-installer](https://github.com/foxws/laravel-installer). See [Installer](installer.md). |
-
-To change a preset, publish it with `php artisan podman:publish production`. See [Customizing](customizing.md).
-
-## Quick start
-
-1. **Render** the default presets:
-
-    ```bash
-    php artisan podman:setup
-    ```
-
-2. **Install [`lpod`](lpod.md)** once per host. It's a single bash script and doesn't need PHP. Upgrade it later with `lpod self-update`:
-
-    ```bash
-    curl -fsSL https://github.com/foxws/lpod/releases/latest/download/install.sh | bash
-    ```
-
-3. **Install** the rendered services:
-
-    ```bash
-    lpod install development/app.quadlets --replace
-    lpod install development/pgsql.quadlets --replace
-    lpod install development/valkey.quadlets --replace
-    ```
-
-    Replace `my-app` with your app's name (`APP_NAME`, kebab-cased).
-
-4. **Open** your app at `http://127.0.0.1:8000` (`PODMAN_PORT`). The app and its services run all the time.
-
-   For a hostname with HTTPS, add the app to [Pods](https://github.com/foxws/pods) and route it through Pods' proxy, which reaches the app on its own network. Pods can also pause the queue worker while nobody visits the app, with [`podman:idle`](commands.md#podmanidle) as its idle command.
-
-For frontend work, install the Vite dev server too. Run `pnpm install` first, or it will keep crashing and restarting:
-
-```bash
-lpod install development/vite.quadlets --replace
-lpod my-app-vite up
+```yaml
+suspend:
+    containers: [my-app-queue]
+    after: 15min
+    idle_command:
+        container: my-app-queue
+        command: php -d variables_order=EGPCS /app/artisan podman:idle
 ```
-
-For `production`, also set the secrets it expects, such as your `.env` and the database password, with `lpod my-app secrets` and `lpod my-app-pgsql secrets`.
-
-To render presets on a host without PHP, see [Setting up without PHP](host-setup.md).
-
-## Commands
-
-| Command                  | Description                                                      |
-| ------------------------ | ---------------------------------------------------------------- |
-| `podman:setup`           | Render the default presets                                       |
-| `podman:publish PRESET`  | Copy a preset into your project so you can edit it               |
-| `podman:generate PRESET` | Render a single preset                                           |
-| `podman:s3-setup`        | Create S3 buckets and a CORS policy (needs `aws/aws-sdk-php`)    |
-| `podman:idle`            | Succeed when the app has no work in progress. The idle check runs it |
-
-Everything else (installing, starting, removing, secrets) is done with [`lpod`](lpod.md). See [Commands](commands.md) for all flags.
-
-> **Warning:** `lpod remove` and `lpod uninstall` delete the service's Podman volumes, including databases and uploads. There's no undo. See [Backing up volumes](commands.md#backing-up-volumes).
 
 ## Links
 
 - [CHANGELOG](https://github.com/foxws/laravel-podman/blob/main/CHANGELOG.md)
-- [foxws/lpod](https://github.com/foxws/lpod)
+- [foxws/pods](https://github.com/foxws/pods)
 - [Podman Quadlet reference](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html)
-- [Flatpak-packaged editors](flatpak.md)

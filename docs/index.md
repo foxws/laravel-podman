@@ -17,6 +17,7 @@ This package holds the parts of running a Laravel app in [Podman Quadlet](https:
 
 - **[`php artisan podman:idle`](commands.md#podmanidle)** tells whether the app still has work in progress: queued, running or delayed jobs, Horizon's supervisors, the database, and Scout. [Pods](https://github.com/foxws/pods) runs it as the idle command of suspend, which pauses the queue worker or Horizon while nobody visits the app.
 - **[Caddy helpers](caddy.md)** let the app's own FrankenPHP Caddy serve Reverb, Mailpit and S3 under the app's hostnames, or under paths of its domain.
+- **[A starting page for a paused Vite](vite.md)** shows a page that reloads itself, instead of an error, while Pods' suspend starts the Vite dev server again in development.
 
 Your app's Quadlets live in its own repository, as plain files, like a `docker-compose.yml`. [Pods](https://github.com/foxws/pods) installs them from Git and manages them on one or more hosts. Up to 7.x, this package rendered them from presets; see [UPGRADING.md](https://github.com/foxws/laravel-podman/blob/main/UPGRADING.md) for moving on.
 

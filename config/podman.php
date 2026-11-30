@@ -28,4 +28,21 @@ return [
             ScoutCheck::class,
         ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Vite Starting Page
+    |--------------------------------------------------------------------------
+    |
+    | When Pods' suspend pauses the Vite dev server, @vite finds neither
+    | public/hot nor a production build, and Laravel throws. With this on,
+    | a browser gets a page that reloads every 2 seconds instead, while the
+    | visit wakes Vite. Null turns it on only when APP_ENV is local, since a
+    | missing manifest in production is a broken build.
+    |
+    */
+
+    'vite' => [
+        'starting_page' => env('PODMAN_VITE_STARTING_PAGE'),
+    ],
 ];

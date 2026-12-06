@@ -58,6 +58,8 @@ lpod my-app secrets                  # prompt for the unit's Secret= values
 lpod my-app open                     # open APP_URL in the browser
 ```
 
+Never print secret values, such as with `podman secret inspect --showsecret` or by echoing an env var. Refer to secrets by name.
+
 ## Troubleshooting the host
 
 Run `lpod doctor` when services don't start or the proxy doesn't answer. It checks Podman, systemd, linger, subordinate IDs, unprivileged ports, leftover `lpod-idle@` timers, the proxy's certificate, `APP_URL` and failed services, and prints fixes. Fixes with `sudo` are for the user to run.

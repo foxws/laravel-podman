@@ -2,6 +2,18 @@
 
 All notable changes to `laravel-podman` will be documented in this file.
 
+## 8.2.0 - 2026-12-24
+
+- `podman:idle` stays busy when Meilisearch answers with an error, such as for a wrong key, and names the status. Before, that counted as idle, so suspend could pause the workers during indexing. A Meilisearch that's asleep (no connection, or a 502, 503 or 504 from a proxy) still counts as idle.
+
+**Upgrading:** an app with a wrong Meilisearch key is no longer suspended until the key is fixed.
+
+### What's Changed
+
+* Stay busy when Meilisearch refuses the idle check by @francoism90 in https://github.com/foxws/laravel-podman/pull/92
+
+**Full Changelog**: https://github.com/foxws/laravel-podman/compare/8.1.0...8.2.0
+
 ## 8.1.0 - 2026-11-30
 
 ### What's Changed
@@ -365,12 +377,14 @@ lpod install development/queue.quadlets --replace   # or horizon.quadlets
 
 
 
+
 ```
 **Published presets:** in `quadlets/queue.quadlets` or `quadlets/horizon.quadlets`, remove `PartOf=`/`After=` on the app, and add:
 
 ```ini
 Requires={{application}}-pgsql.container {{application}}-valkey.container
 After={{application}}-pgsql.container {{application}}-valkey.container
+
 
 
 
@@ -421,6 +435,7 @@ To apply it, regenerate `frankenphp-octane` and rebuild your image.
 
 ```dockerfile
 RUN ${PHP_CLI} key:generate
+
 
 
 
@@ -504,6 +519,7 @@ lpod install development/app.quadlets --replace
 
 
 
+
 ```
 **Published presets:** in `quadlets/app.quadlets`, replace the health lines with these. Your old lines include `HealthInterval=2s` and `HealthStartPeriod=120s`, which are no longer needed:
 
@@ -516,6 +532,7 @@ HealthCmd=curl -fsS -o /dev/null http://127.0.0.1:8000/up
 HealthInterval=1m
 HealthTimeout=5s
 HealthRetries=3
+
 
 
 

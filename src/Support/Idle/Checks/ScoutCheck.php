@@ -6,9 +6,9 @@ namespace Foxws\Podman\Support\Idle\Checks;
 
 use Foxws\Podman\Support\Idle\IdleCheck;
 use Foxws\Podman\Support\Idle\IdleResult;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
-use Throwable;
 
 /**
  * Busy while queued Scout indexing jobs are left ("scout.queue"), or while
@@ -60,8 +60,10 @@ class ScoutCheck extends IdleCheck
     }
 
     /**
-     * A Meilisearch server that doesn't answer counts as idle: it sleeps
-     * when nothing needs it, and processes no tasks then.
+     * A Meilisearch server that doesn't answer, itself or through a proxy,
+     * counts as idle: it sleeps when nothing needs it, and processes no
+     * tasks then. Any other error, such as a refused key, counts as busy,
+     * since it may still be indexing.
      */
     protected function meilisearchTasks(): IdleResult
     {
@@ -69,14 +71,22 @@ class ScoutCheck extends IdleCheck
         $key = (string) Config::get('scout.meilisearch.key');
 
         try {
-            $tasks = (int) Http::timeout(5)
+            $response = Http::timeout(5)
                 ->when($key !== '', fn ($request) => $request->withToken($key))
-                ->get("{$host}/tasks", ['statuses' => 'enqueued,processing', 'limit' => 1])
-                ->throw()
-                ->json('total', 0);
-        } catch (Throwable) {
+                ->get("{$host}/tasks", ['statuses' => 'enqueued,processing', 'limit' => 1]);
+        } catch (ConnectionException) {
             return IdleResult::idle();
         }
+
+        if (in_array($response->status(), [502, 503, 504], true)) {
+            return IdleResult::idle();
+        }
+
+        if ($response->failed()) {
+            return IdleResult::busy("Meilisearch answered with HTTP status {$response->status()}, check its host and key");
+        }
+
+        $tasks = (int) $response->json('total', 0);
 
         return $tasks === 0
             ? IdleResult::idle()

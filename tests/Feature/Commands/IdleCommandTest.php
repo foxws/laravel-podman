@@ -132,6 +132,24 @@ it('treats a sleeping meilisearch server as idle', function () {
     $this->artisan('podman:idle', ['--services' => 'scout'])->assertExitCode(0);
 });
 
+it('treats a meilisearch server asleep behind a proxy as idle', function (int $status) {
+    config(['scout.driver' => 'meilisearch']);
+
+    Http::fake(fn () => Http::response(status: $status));
+
+    $this->artisan('podman:idle', ['--services' => 'scout'])->assertExitCode(0);
+})->with([502, 503, 504]);
+
+it('stays busy when meilisearch refuses the request', function (int $status) {
+    config(['scout.driver' => 'meilisearch']);
+
+    Http::fake(fn () => Http::response(status: $status));
+
+    $this->artisan('podman:idle', ['--services' => 'scout'])
+        ->expectsOutputToContain("scout: Meilisearch answered with HTTP status {$status}")
+        ->assertExitCode(1);
+})->with([401, 403, 500]);
+
 it('prefers registered checks over the config', function () {
     app(PodmanIdle::class)->checks([
         QueueCheck::new()->queues(['media']),

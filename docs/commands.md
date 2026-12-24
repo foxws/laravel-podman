@@ -34,7 +34,7 @@ php artisan podman:idle --services=queue,database
 | --- | --- | --- |
 | `queue` | `QUEUE_CONNECTION` isn't `sync` or `null` | Jobs are waiting, running or delayed, on the default queue or any Horizon supervisor's queues |
 | `database` | `DB_CONNECTION` is set | Another client runs a query or holds a transaction open (PostgreSQL, MySQL, MariaDB), or an operation runs on the app's MongoDB database. Idle connections, like a worker waiting for jobs, don't count |
-| `scout` | `SCOUT_DRIVER` is a search engine, like `typesense` or `meilisearch` | Indexing jobs are queued, or Meilisearch is still indexing in the background |
+| `scout` | `SCOUT_DRIVER` is a search engine, like `typesense` or `meilisearch` | Indexing jobs are queued, or Meilisearch is still indexing in the background, or refuses the request (e.g. a wrong key). A Meilisearch that's asleep doesn't count |
 
 A long job keeps the workers running until it's done. Delayed jobs count too, so they run on time.
 
